@@ -122,9 +122,9 @@
     return payload;
   }
 
-  async function downloadReceipt(path) {
+  async function downloadReceipt(path, bucket = config.receiptBucket || "comprobantes-publicos", filename = "") {
     const encoded = String(path).split("/").map(encodeURIComponent).join("/");
-    const signed = await api(`storage/v1/object/sign/${encodeURIComponent(config.receiptBucket || "comprobantes-publicos")}/${encoded}`, {
+    const signed = await api(`storage/v1/object/sign/${encodeURIComponent(bucket)}/${encoded}`, {
       method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({expiresIn:60})
     });
     if (!signed?.signedURL) throw new Error("No se pudo obtener el comprobante.");
@@ -134,9 +134,54 @@
     const blob = await response.blob();
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.href = url; link.download = String(path).split("/").pop() || "comprobante.pdf";
+    link.href = url; link.download = filename || String(path).split("/").pop() || "comprobante.pdf";
     document.body.appendChild(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  async function searchReports(event) {
+    event?.preventDefault();
+    const status = $("#reportsStatus"), list = $("#reportsList");
+    const year = Number($("#reportsYear").value), month = Number($("#reportsMonth").value);
+    const params = new URLSearchParams({select:"report_year,report_month,storage_path",report_year:`eq.${year}`,order:"report_month.desc"});
+    if (month) params.set("report_month", `eq.${month}`);
+    try {
+      status.textContent = "Consultando…";
+      const reports = await api(`rest/v1/monthly_reports?${params}`);
+      list.innerHTML = reports.length ? reports.map(report => `<article class="report-item"><strong>${escapeHtml(months[report.report_month])} ${escapeHtml(report.report_year)}</strong><button type="button" class="button primary" data-report-path="${escapeHtml(report.storage_path)}" data-year="${escapeHtml(report.report_year)}" data-month="${escapeHtml(report.report_month)}">Descargar PDF</button></article>`).join("") : '<p class="muted">No hay reportes publicados para este periodo.</p>';
+      status.textContent = `${reports.length} reporte(s) encontrado(s)`;
+    } catch(error) { status.textContent = "No fue posible consultar los reportes."; list.textContent = error.message; }
+  }
+
+  async function uploadReport(event) {
+    event.preventDefault();
+    const status = $("#uploadReportStatus"), button = event.currentTarget.querySelector('button[type="submit"]');
+    try {
+      const year=Number($("#uploadReportYear").value), month=Number($("#uploadReportMonth").value), file=$("#uploadReportFile").files[0];
+      if(!readSession()?.access_token) throw new Error("Inicia sesión como administrador.");
+      if(!file || file.size>26214400 || new TextDecoder().decode(await file.slice(0,5).arrayBuffer())!=="%PDF-") throw new Error("Selecciona un PDF válido de hasta 25 MB.");
+      button.disabled=true; status.textContent="Publicando reporte…";
+      const path=`${year}/${String(month).padStart(2,'0')}/${crypto.randomUUID()}.pdf`;
+      await api(`storage/v1/object/reportes-mensuales/${path}`,{method:"POST",headers:{"Content-Type":"application/pdf"},body:file});
+      await api("rest/v1/rpc/publicar_reporte",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({p_year:year,p_month:month,p_path:path})});
+      $("#uploadReportFile").value="";
+      status.textContent=`Reporte de ${months[month]} ${year} publicado.`;
+    } catch(error) { status.textContent=`No se pudo publicar: ${error.message}`; }
+    finally { button.disabled=false; }
+  }
+
+  function renderCalendar(statuses, year) {
+    const current = `${new Date().getFullYear()}-${String(new Date().getMonth()+1).padStart(2,'0')}`;
+    const abbreviations = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+    $("#adminCalendarMonths").innerHTML = abbreviations.map((name, index) => {
+      const period=`${year}-${String(index+1).padStart(2,'0')}`, raw=statuses?.[period] || "Sin dato";
+      const covered=raw==="Pagado" || raw==="Anualidad", review=raw==="En revisión" || raw==="En conflicto";
+      const type=covered?"paid":review?"review":raw==="Pendiente"?"pending":"unknown";
+      const label=covered?(raw==="Anualidad"?"Anualidad":"Pagado"):review?"Revisar":raw==="Pendiente"?"Pendiente":period>current?"Futuro":"Sin dato";
+      return `<div class="month-chip ${type}" title="${escapeHtml(months[index+1])}: ${escapeHtml(raw)}"><strong>${name}</strong><small>${label}</small></div>`;
+    }).join("");
+    $("#adminCalendarNote").textContent = statuses ? "Datos de la última publicación desde Tesorería." : "Aún no se ha publicado el estado mensual. Actualiza y publica desde Tesorería.";
+    $("#adminCalendar").hidden=false;
   }
 
   function configureRegularization() {
@@ -275,7 +320,7 @@
     try {
       const encodedHome = encodeURIComponent(home);
       const [dwellings, payments, agreements] = await Promise.all([
-        api(`rest/v1/dwellings?select=home_code,owner_name,payment_status,last_payment_date,agreement_status&home_code=eq.${encodedHome}&limit=1`),
+        api(`rest/v1/dwellings?select=home_code,owner_name,payment_status,last_payment_date,agreement_status,monthly_status&home_code=eq.${encodedHome}&limit=1`),
         api(`rest/v1/payment_records?select=payment_date,concept,folio,amount,status&home_code=eq.${encodedHome}&payment_year=eq.${encodeURIComponent(year)}&order=payment_date.desc,folio.desc`),
         api(`rest/v1/regularization_agreements?select=agreement_code,plan,current_installment,total_installments,balance,status,next_due_date&home_code=eq.${encodedHome}&order=updated_at.desc`)
       ]);
@@ -286,12 +331,14 @@
       $("#adminLastPayment").textContent = dwelling?.last_payment_date ? `Último pago: ${date(dwelling.last_payment_date)}` : "Sin pago registrado";
       $("#adminAgreementStatus").textContent = dwelling?.agreement_status || (agreements.length ? "Con convenio" : "Sin convenio");
       $("#adminAgreementDetail").textContent = agreements.length ? `${agreements.length} convenio(s) registrado(s)` : "Sin convenio activo";
+      renderCalendar(dwelling?.monthly_status, year);
       summary.hidden = false;
       paymentRows.innerHTML = payments.length ? payments.map((payment) => `<tr><td data-label="Fecha">${escapeHtml(date(payment.payment_date))}</td><td data-label="Concepto">${escapeHtml(payment.concept || "Pago")}</td><td data-label="Folio">${escapeHtml(payment.folio || "—")}</td><td data-label="Monto" class="amount">${escapeHtml(money(payment.amount))}</td><td data-label="Estatus">${escapeHtml(payment.status || "—")}</td></tr>`).join("") : '<tr><td colspan="5" class="table-message">No hay pagos de ese año.</td></tr>';
       agreementRows.innerHTML = agreements.length ? agreements.map((agreement) => `<article class="agreement-item"><strong>${escapeHtml(agreement.plan || "Convenio")}</strong><span>${escapeHtml(agreement.agreement_code || "Sin código")} · ${escapeHtml(agreement.status || "Sin estado")}</span><span>Pago ${escapeHtml(agreement.current_installment || 0)} de ${escapeHtml(agreement.total_installments || 0)}</span><span>Saldo: ${escapeHtml(money(agreement.balance))}${agreement.next_due_date ? ` · Próximo: ${escapeHtml(date(agreement.next_due_date))}` : ""}</span></article>`).join("") : '<p class="muted">No hay convenios para esta vivienda.</p>';
     } catch (error) {
       console.error(error);
       summary.hidden = true;
+      $("#adminCalendar").hidden = true;
       paymentRows.innerHTML = `<tr><td colspan="5" class="table-message">${escapeHtml(error.message)}</td></tr>`;
       agreementRows.innerHTML = '<p class="muted">No fue posible consultar los convenios.</p>';
     }
@@ -312,16 +359,23 @@
   function initialize() {
     populateYears($("#historyYear"));
     populateYears($("#adminYear"));
+    populateYears($("#reportsYear"));
+    populateYears($("#uploadReportYear"));
     populateMonths($("#historyMonth"));
+    populateMonths($("#reportsMonth"));
+    $("#uploadReportMonth").innerHTML=months.slice(1).map((month,index)=>`<option value="${index+1}">${month}</option>`).join("");
+    $("#uploadReportMonth").value=String(new Date().getMonth()+1);
     $("#historyStreet").addEventListener("change", () => populateHouseNumbers($("#historyStreet"), $("#historyNumber"), true));
     $("#adminStreet").addEventListener("change", () => {
       populateHouseNumbers($("#adminStreet"), $("#adminNumber"), false);
       $("#adminSummary").hidden = true;
+      $("#adminCalendar").hidden = true;
       $("#adminPaymentRows").innerHTML = "";
       $("#adminAgreementRows").innerHTML = '<p class="muted">Consulta una vivienda para ver sus convenios.</p>';
     });
     $("#adminNumber").addEventListener("change", () => {
       $("#adminSummary").hidden = true;
+      $("#adminCalendar").hidden = true;
       $("#adminPaymentRows").innerHTML = "";
       $("#adminAgreementRows").innerHTML = '<p class="muted">Consulta una vivienda para ver sus convenios.</p>';
     });
@@ -338,6 +392,16 @@
       if (event.origin === window.location.origin && frame && event.source === frame.contentWindow && event.data?.type === "privalia-intro-finished") finishIntro();
     });
     $("#historyFilters").addEventListener("submit", searchPublicHistory);
+    $("#adminYear").addEventListener("change",()=>{ $("#adminSummary").hidden=true; $("#adminCalendar").hidden=true; $("#adminPaymentRows").innerHTML=""; });
+    $("#reportsFilters").addEventListener("submit",searchReports);
+    $("#reportsList").addEventListener("click",async event=>{
+      const button=event.target.closest("[data-report-path]"); if(!button)return;
+      button.disabled=true;
+      try { await downloadReceipt(button.dataset.reportPath,"reportes-mensuales",`Reporte_${button.dataset.year}-${String(button.dataset.month).padStart(2,'0')}.pdf`); }
+      catch(error) { $("#reportsStatus").textContent=error.message; }
+      finally {button.disabled=false;}
+    });
+    $("#reportUploadForm").addEventListener("submit",uploadReport);
     $("#toggleAdminPassword").addEventListener("click", () => {
       const password = $("#adminPassword"), toggle = $("#toggleAdminPassword");
       const visible = password.type === "password";
