@@ -7,22 +7,32 @@
   <title>Tesorería · Sector VI</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="receipt-buttons.css">
+  <link rel="stylesheet" href="menu.css">
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#regularizacion" aria-label="Inicio de Tesorería Sector VI">
+    <a class="brand" href="#inicio" id="homeLink" aria-label="Inicio de Tesorería Sector VI">
       <span class="brand-mark" aria-hidden="true">VI</span>
       <span><strong>Tesorería</strong><small>Sector VI</small></span>
     </a>
     <nav aria-label="Secciones principales">
-      <button class="nav-link active" type="button" data-panel-target="regularizacion">Regularización</button>
+      <button class="nav-link" type="button" data-panel-target="inicio">Inicio</button>
+      <button class="nav-link" type="button" data-panel-target="regularizacion">Regularización</button>
       <button class="nav-link" type="button" data-panel-target="historial">Historial de pagos</button>
       <button class="nav-link nav-admin" type="button" data-panel-target="admin">Admin <span aria-hidden="true">⌁</span></button>
     </nav>
   </header>
 
   <main class="page-shell">
-    <section class="panel active" id="regularizacion" data-panel>
+    <section class="panel active home-panel" id="inicio" data-panel>
+      <div class="home-heading"><p>PRIVALIA HUINALA · SECTOR VI</p><h1>Bienvenidos</h1><span>Selecciona el apartado que deseas consultar.</span></div>
+      <div class="home-options" aria-label="Apartados del portal">
+        <button class="home-option" type="button" data-panel-target="regularizacion"><span class="home-option-icon" aria-hidden="true">✦</span><span><strong>Regularización</strong><small>Consulta los planes disponibles</small></span><span class="home-option-arrow" aria-hidden="true">→</span></button>
+        <button class="home-option" type="button" data-panel-target="historial"><span class="home-option-icon" aria-hidden="true">▤</span><span><strong>Historial de pagos</strong><small>Consulta pagos y comprobantes</small></span><span class="home-option-arrow" aria-hidden="true">→</span></button>
+        <button class="home-option" type="button" data-panel-target="admin"><span class="home-option-icon" aria-hidden="true">⌁</span><span><strong>Admin</strong><small>Acceso de administración</small></span><span class="home-option-arrow" aria-hidden="true">→</span></button>
+      </div>
+    </section>
+    <section class="panel" id="regularizacion" data-panel hidden>
       <div class="section-heading">
         <p class="section-label">Sector VI</p>
         <h1>Programa de regularización</h1>
@@ -122,6 +132,7 @@
   </main>
 
   <footer>Sector VI · Tesorería</footer>
+  <div class="intro-overlay" id="introOverlay" hidden aria-label="Animación de bienvenida" role="status"></div>
   <script src="portal-config.js"></script>
   <script src="portal-api.js"></script>
 </body>

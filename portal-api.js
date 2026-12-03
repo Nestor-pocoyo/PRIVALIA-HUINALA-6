@@ -12,8 +12,11 @@
   const date = (value) => value ? new Intl.DateTimeFormat("es-MX", { dateStyle: "medium" }).format(new Date(`${value}T12:00:00`)) : "—";
   const baseUrl = () => String(config?.supabaseUrl || "").replace(/\/$/, "");
   const isReady = () => baseUrl() && config?.anonKey && !baseUrl().includes("TU-PROYECTO");
+  let introTimer = null;
+  let introTarget = null;
 
   function showPanel(id) {
+    if (id === "regularizacion") openRegularization();
     document.querySelectorAll("[data-panel]").forEach((panel) => {
       const active = panel.id === id;
       panel.hidden = !active;
@@ -21,6 +24,33 @@
     });
     document.querySelectorAll("[data-panel-target]").forEach((button) => button.classList.toggle("active", button.dataset.panelTarget === id));
     window.location.hash = id;
+  }
+
+  function playIntro(id) {
+    if (introTarget) return;
+    introTarget = id;
+    const overlay = $("#introOverlay");
+    const frame = document.createElement("iframe");
+    frame.title = "Animación de bienvenida de Privalia";
+    frame.src = "intro.html";
+    overlay.replaceChildren(frame);
+    overlay.hidden = false;
+    document.querySelector("main").inert = true;
+    document.querySelector("header").inert = true;
+    introTimer = window.setTimeout(finishIntro, 6000);
+  }
+
+  function finishIntro() {
+    if (!introTarget) return;
+    const target = introTarget;
+    introTarget = null;
+    window.clearTimeout(introTimer);
+    showPanel(target);
+    document.querySelector("main").inert = false;
+    document.querySelector("header").inert = false;
+    const overlay = $("#introOverlay");
+    overlay.hidden = true;
+    overlay.replaceChildren();
   }
 
   function populateYears(select) {
@@ -73,12 +103,10 @@
   function configureRegularization() {
     const regularizationUrl = config?.regularizationUrl;
     const whatsappUrl = config?.whatsappUrl;
-    const frame = $("#regularizationFrame");
     const open = $("#regularizationOpen");
     const external = $("#regularizationExternal");
     const whatsapp = $("#whatsappLink");
     if (regularizationUrl && !regularizationUrl.includes("TU-USUARIO")) {
-      frame.innerHTML = `<iframe title="Programa de Regularización" src="${escapeHtml(regularizationUrl)}"></iframe>`;
       open.href = regularizationUrl;
       open.hidden = true;
       external.href = regularizationUrl;
@@ -86,6 +114,17 @@
     }
     if (whatsappUrl && !whatsappUrl.includes("XXXXXXXXXX")) whatsapp.href = whatsappUrl;
     else whatsapp.hidden = true;
+  }
+
+  function openRegularization() {
+    const regularizationUrl = config?.regularizationUrl;
+    if (!regularizationUrl || regularizationUrl.includes("TU-USUARIO")) return;
+    const url = new URL(regularizationUrl, window.location.href);
+    url.searchParams.set("sinIntro", "1");
+    const frame = document.createElement("iframe");
+    frame.title = "Programa de Regularización";
+    frame.src = url.toString();
+    $("#regularizationFrame").replaceChildren(frame);
   }
 
   async function searchPublicHistory(event) {
@@ -211,7 +250,12 @@
     populateYears($("#adminYear"));
     populateMonths($("#historyMonth"));
     configureRegularization();
-    document.querySelectorAll("[data-panel-target]").forEach((button) => button.addEventListener("click", () => showPanel(button.dataset.panelTarget)));
+    document.querySelectorAll("[data-panel-target]").forEach((button) => button.addEventListener("click", () => playIntro(button.dataset.panelTarget)));
+    $("#homeLink").addEventListener("click", (event) => { event.preventDefault(); playIntro("inicio"); });
+    window.addEventListener("message", (event) => {
+      const frame = $("#introOverlay iframe");
+      if (event.origin === window.location.origin && frame && event.source === frame.contentWindow && event.data?.type === "privalia-intro-finished") finishIntro();
+    });
     $("#historyFilters").addEventListener("submit", searchPublicHistory);
     $("#historyRows").addEventListener("click", async (event) => {
       const button = event.target.closest("[data-receipt]");
@@ -224,8 +268,8 @@
     $("#adminLogin").addEventListener("submit", signIn);
     $("#adminFilters").addEventListener("submit", loadAdmin);
     $("#logoutButton").addEventListener("click", () => { clearSession(); $("#adminWorkspace").hidden = true; $("#adminLogin").hidden = false; $("#adminPassword").value = ""; });
-    const target = window.location.hash.replace("#", "");
-    if (["regularizacion", "historial", "admin"].includes(target)) showPanel(target);
+    showPanel("inicio");
+    playIntro("inicio");
     resumeAdmin();
   }
 

@@ -4859,8 +4859,13 @@ $("completionNewBtn").addEventListener("click", () => {
 $("printBtn").addEventListener("click", () => window.print());
 $("clearBtn").addEventListener("click", () => resetAll());
 
-window.setTimeout(primeWelcomeScreen, Math.max(0, INTRO_SPLASH_MS - 350));
-window.setTimeout(launchWelcomeScreen, INTRO_SPLASH_MS);
+if (new URLSearchParams(window.location.search).get('sinIntro') === '1') {
+  primeWelcomeScreen();
+  launchWelcomeScreen();
+} else {
+  window.setTimeout(primeWelcomeScreen, Math.max(0, INTRO_SPLASH_MS - 350));
+  window.setTimeout(launchWelcomeScreen, INTRO_SPLASH_MS);
+}
 
 $("startAppBtn")?.addEventListener("click", startApplication);
 
