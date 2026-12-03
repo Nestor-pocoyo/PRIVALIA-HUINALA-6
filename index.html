@@ -21,6 +21,7 @@
       <button class="nav-link" type="button" data-panel-target="inicio">Inicio</button>
       <button class="nav-link" type="button" data-panel-target="regularizacion">Regularización</button>
       <button class="nav-link" type="button" data-panel-target="historial">Historial de pagos</button>
+      <button class="nav-link" type="button" data-panel-target="reportes">Reportes</button>
       <button class="nav-link nav-admin" type="button" data-panel-target="admin">Admin <span aria-hidden="true">⌁</span></button>
     </nav>
   </header>
@@ -31,6 +32,7 @@
       <div class="home-options" aria-label="Apartados del portal">
         <button class="home-option" type="button" data-panel-target="regularizacion"><span class="home-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2c1.2 5.2 4 8 9 10-5 2-7.8 4.8-9 10-1.2-5.2-4-8-9-10 5-2 7.8-4.8 9-10Z"/></svg></span><span><strong>Regularización</strong><small>Consulta los planes disponibles</small></span><span class="home-option-arrow" aria-hidden="true">→</span></button>
         <button class="home-option" type="button" data-panel-target="historial"><span class="home-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M7 8h10M7 12h10M7 16h10"/></svg></span><span><strong>Historial de pagos</strong><small>Consulta pagos y comprobantes</small></span><span class="home-option-arrow" aria-hidden="true">→</span></button>
+        <button class="home-option" type="button" data-panel-target="reportes"><span class="home-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8M8 16h8"/></svg></span><span><strong>Reportes mensuales</strong><small>Consulta y descarga los reportes</small></span><span class="home-option-arrow" aria-hidden="true">→</span></button>
         <button class="home-option" type="button" data-panel-target="admin"><span class="home-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></span><span><strong>Admin</strong><small>Acceso de administración</small></span><span class="home-option-arrow" aria-hidden="true">→</span></button>
       </div>
     </section>
@@ -76,6 +78,13 @@
           <tbody id="historyRows"><tr><td colspan="6" class="table-message">Elige un periodo y presiona Buscar.</td></tr></tbody>
         </table>
       </div>
+    </section>
+
+    <section class="panel" id="reportes" data-panel hidden>
+      <div class="section-heading"><p class="section-label">Transparencia</p><h1>Reportes mensuales</h1><p>Consulta y descarga los reportes publicados por Tesorería.</p></div>
+      <form class="filters" id="reportsFilters"><label>Año<select id="reportsYear"></select></label><label>Mes<select id="reportsMonth"></select></label><button class="button primary" type="submit">Buscar reportes</button></form>
+      <p class="data-status" id="reportsStatus" role="status"></p>
+      <div id="reportsList" class="reports-list"><p class="muted">Selecciona un periodo y pulsa Buscar reportes.</p></div>
     </section>
 
     <section class="panel" id="admin" data-panel hidden>
@@ -124,6 +133,7 @@
 
         <div class="admin-grid">
           <section class="admin-table-section">
+            <section id="adminCalendar" class="calendar-card" hidden aria-labelledby="calendarTitle"><h2 id="calendarTitle">Estado mensual</h2><p class="muted">Verde: mes cubierto. Revisa los demás estados para más detalle.</p><div id="adminCalendarMonths" class="month-strip"></div><p id="adminCalendarNote" class="muted"></p></section>
             <h2>Pagos del año</h2>
             <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Folio</th><th class="amount">Monto</th><th>Estatus</th></tr></thead><tbody id="adminPaymentRows"></tbody></table></div>
           </section>
@@ -132,6 +142,7 @@
             <div id="adminAgreementRows" class="agreement-list"><p class="muted">Consulta una vivienda para ver sus convenios.</p></div>
           </section>
         </div>
+        <section class="agreement-card report-upload-card"><h2>Publicar reporte mensual</h2><p class="muted">Genera el reporte en Tesorería y selecciona su PDF. Los vecinos podrán descargarlo.</p><form id="reportUploadForm" class="report-upload-form"><label>Año<select id="uploadReportYear" required></select></label><label>Mes<select id="uploadReportMonth" required></select></label><label>Archivo PDF<input id="uploadReportFile" type="file" accept="application/pdf,.pdf" required></label><button type="submit" class="button primary">Publicar reporte</button></form><p id="uploadReportStatus" role="status" class="muted"></p></section>
       </section>
     </section>
   </main>
