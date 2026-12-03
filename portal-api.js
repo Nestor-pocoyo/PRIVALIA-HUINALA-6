@@ -27,6 +27,7 @@
 
   function showPanel(id) {
     if (id === "regularizacion") openRegularization();
+    document.body.classList.toggle("showing-regularization", id === "regularizacion");
     document.querySelectorAll("[data-panel]").forEach((panel) => {
       const active = panel.id === id;
       panel.hidden = !active;
@@ -159,6 +160,9 @@
       let frameDocument;
       try { frameDocument = frame.contentDocument; } catch { return; }
       if (!frameDocument?.body) return;
+      const responsiveStyle = frameDocument.createElement("style");
+      responsiveStyle.textContent = 'header .brand .logo{background-color:#fff;background-size:82%;border-radius:12px}@media(max-width:420px){.hero h1{font-size:28px;line-height:1.08}}';
+      frameDocument.head.appendChild(responsiveStyle);
       let pending = false;
       const resize = () => {
         if (pending) return;
