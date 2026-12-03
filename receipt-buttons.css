@@ -1,0 +1,5 @@
+button.receipt-link { border: 0; background: transparent; padding: 0; cursor: pointer; font-family: inherit; }
+button.receipt-link:disabled { opacity: .55; cursor: wait; }
+[hidden] { display: none !important; }
+#regularizationExternal { margin-top: 18px; }
+
