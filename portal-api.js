@@ -56,6 +56,7 @@
     introTarget = null;
     window.clearTimeout(introTimer);
     showPanel(target);
+    window.scrollTo({top:0, behavior:"auto"});
     document.querySelector("main").inert = false;
     document.querySelector("header").inert = false;
     const overlay = $("#introOverlay");
@@ -73,6 +74,7 @@
       choosing = false;
       $("#mainNavigation").classList.remove("is-open");
       $("#mobileMenuToggle").setAttribute("aria-expanded", "false");
+      $("#mobileMenuToggle").setAttribute("aria-label", "Abrir menú");
       playIntro(button.dataset.panelTarget);
     }, reduced ? 0 : 200);
   }
