@@ -23,6 +23,10 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;background:rgba(248,239
 .home-option strong{font-size:21px}.home-option small{color:#605567}.home-option-arrow{color:var(--purple-dark)}
 .filters,.auth-card,.table-wrap,.regularization-frame{border-radius:22px}.filters{padding:22px;gap:14px}
 .regularization-frame iframe{min-height:0;height:calc(100svh - 125px)}
+/* El simulador ocupa todo el ancho; el menú del portal permanece accesible. */
+body.showing-regularization .page-shell{max-width:none;padding:0}
+body.showing-regularization .regularization-frame{border:0;border-radius:0;background:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+body.showing-regularization .regularization-frame iframe{width:100%;border:0}
 .filters label,.auth-card label{font-size:13px;letter-spacing:0;color:var(--purple-dark)}
 .filters select,.filters input,.auth-card input{border:1px solid rgba(111,75,121,.26);background:rgba(255,255,255,.58);box-shadow:inset 0 1px rgba(255,255,255,.8);min-height:46px;font-family:system-ui,-apple-system,sans-serif;font-size:15px;font-weight:500}
 .filters select:disabled{opacity:.7}.button.primary{background:linear-gradient(180deg,#66185e,#3c0c4e);color:#fff;box-shadow:0 8px 16px rgba(69,18,76,.25),inset 0 1px rgba(255,255,255,.25);font-family:system-ui,-apple-system,sans-serif;font-size:14px;font-weight:750}.button.primary:hover{background:#3f0d4e}.button:active{transform:scale(.97)}
