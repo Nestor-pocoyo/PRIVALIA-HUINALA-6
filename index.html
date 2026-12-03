@@ -35,11 +35,6 @@
       </div>
     </section>
     <section class="panel" id="regularizacion" data-panel hidden>
-      <div class="section-heading">
-        <p class="section-label">Sector VI</p>
-        <h1>Programa de regularización</h1>
-        <p>Consulta los planes vigentes y envía tu elección a Tesorería por WhatsApp.</p>
-      </div>
       <div class="regularization-frame" id="regularizationFrame">
         <div class="empty-state">
           <h2>Planes de regularización</h2>
@@ -95,9 +90,13 @@
         <label>Correo
           <input id="adminEmail" type="email" autocomplete="email" required>
         </label>
-        <label>Contraseña
-          <input id="adminPassword" type="password" autocomplete="current-password" required>
-        </label>
+        <div class="password-field">
+          <label for="adminPassword">Contraseña</label>
+          <div class="password-control">
+            <input id="adminPassword" type="password" autocomplete="current-password" required>
+            <button id="toggleAdminPassword" type="button" aria-label="Mostrar contraseña" aria-pressed="false" title="Mostrar contraseña"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div>
+        </div>
         <button class="button primary" type="submit">Entrar a Admin</button>
         <p class="form-status" id="adminLoginStatus" role="status"></p>
       </form>
