@@ -8,14 +8,16 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="receipt-buttons.css">
   <link rel="stylesheet" href="menu.css">
+  <link rel="stylesheet" href="glass.css">
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="#inicio" id="homeLink" aria-label="Inicio de Tesorería Sector VI">
-      <span class="brand-mark" aria-hidden="true">VI</span>
+      <img class="brand-mark" src="logo-privalia.webp" alt="">
       <span><strong>Tesorería</strong><small>Sector VI</small></span>
     </a>
-    <nav aria-label="Secciones principales">
+    <button class="mobile-menu-toggle" id="mobileMenuToggle" type="button" aria-expanded="false" aria-controls="mainNavigation" aria-label="Abrir menú"><span></span><span></span><span></span></button>
+    <nav id="mainNavigation" aria-label="Secciones principales">
       <button class="nav-link" type="button" data-panel-target="inicio">Inicio</button>
       <button class="nav-link" type="button" data-panel-target="regularizacion">Regularización</button>
       <button class="nav-link" type="button" data-panel-target="historial">Historial de pagos</button>
@@ -27,9 +29,9 @@
     <section class="panel active home-panel" id="inicio" data-panel>
       <div class="home-heading"><p>PRIVALIA HUINALA · SECTOR VI</p><h1>Bienvenidos</h1><span>Selecciona el apartado que deseas consultar.</span></div>
       <div class="home-options" aria-label="Apartados del portal">
-        <button class="home-option" type="button" data-panel-target="regularizacion"><span class="home-option-icon" aria-hidden="true">✦</span><span><strong>Regularización</strong><small>Consulta los planes disponibles</small></span><span class="home-option-arrow" aria-hidden="true">→</span></button>
-        <button class="home-option" type="button" data-panel-target="historial"><span class="home-option-icon" aria-hidden="true">▤</span><span><strong>Historial de pagos</strong><small>Consulta pagos y comprobantes</small></span><span class="home-option-arrow" aria-hidden="true">→</span></button>
-        <button class="home-option" type="button" data-panel-target="admin"><span class="home-option-icon" aria-hidden="true">⌁</span><span><strong>Admin</strong><small>Acceso de administración</small></span><span class="home-option-arrow" aria-hidden="true">→</span></button>
+        <button class="home-option" type="button" data-panel-target="regularizacion"><span class="home-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2c1.2 5.2 4 8 9 10-5 2-7.8 4.8-9 10-1.2-5.2-4-8-9-10 5-2 7.8-4.8 9-10Z"/></svg></span><span><strong>Regularización</strong><small>Consulta los planes disponibles</small></span><span class="home-option-arrow" aria-hidden="true">→</span></button>
+        <button class="home-option" type="button" data-panel-target="historial"><span class="home-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M7 8h10M7 12h10M7 16h10"/></svg></span><span><strong>Historial de pagos</strong><small>Consulta pagos y comprobantes</small></span><span class="home-option-arrow" aria-hidden="true">→</span></button>
+        <button class="home-option" type="button" data-panel-target="admin"><span class="home-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></span><span><strong>Admin</strong><small>Acceso de administración</small></span><span class="home-option-arrow" aria-hidden="true">→</span></button>
       </div>
     </section>
     <section class="panel" id="regularizacion" data-panel hidden>
@@ -66,10 +68,10 @@
         <label>Mes
           <select id="historyMonth" name="month"></select>
         </label>
-        <label>Calle
+        <label class="street-filter">Calle
           <select id="historyStreet" name="street"><option value="">Todas las calles</option><option value="CALIPSO">Calipso</option><option value="CLIO">Clio</option><option value="OLIMPIA">Olimpia</option><option value="ORION">Orión</option><option value="PARIS">París</option></select>
         </label>
-        <label>Número
+        <label class="number-filter">Número
           <select id="historyNumber" name="number" disabled><option value="">Primero selecciona una calle</option></select>
         </label>
         <button class="button primary" type="submit">Buscar</button>

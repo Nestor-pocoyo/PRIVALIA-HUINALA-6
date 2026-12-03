@@ -22,6 +22,7 @@
   const isReady = () => baseUrl() && config?.anonKey && !baseUrl().includes("TU-PROYECTO");
   let introTimer = null;
   let introTarget = null;
+  let choosing = false;
 
   function showPanel(id) {
     if (id === "regularizacion") openRegularization();
@@ -40,7 +41,7 @@
     const overlay = $("#introOverlay");
     const frame = document.createElement("iframe");
     frame.title = "Animación de bienvenida de Privalia";
-    frame.src = "intro.html";
+    frame.src = id === "inicio" ? "intro.html" : "intro.html?short=1";
     overlay.replaceChildren(frame);
     overlay.hidden = false;
     document.querySelector("main").inert = true;
@@ -59,6 +60,20 @@
     const overlay = $("#introOverlay");
     overlay.hidden = true;
     overlay.replaceChildren();
+  }
+
+  function choosePanel(button) {
+    if (choosing || introTarget) return;
+    choosing = true;
+    button.classList.add("is-choosing");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(() => {
+      button.classList.remove("is-choosing");
+      choosing = false;
+      $("#mainNavigation").classList.remove("is-open");
+      $("#mobileMenuToggle").setAttribute("aria-expanded", "false");
+      playIntro(button.dataset.panelTarget);
+    }, reduced ? 0 : 200);
   }
 
   function populateYears(select) {
@@ -182,7 +197,7 @@
       } else {
         rows.innerHTML = payments.map((payment) => {
           const receipt = payment.receipt_path;
-          return `<tr><td>${escapeHtml(date(payment.payment_date))}</td><td>${escapeHtml(payment.home_code)}</td><td>${escapeHtml(payment.concept || "Pago")}</td><td>${escapeHtml(payment.folio || "—")}</td><td class="amount">${escapeHtml(money(payment.amount))}</td><td>${receipt ? `<button type="button" class="receipt-link" data-receipt="${escapeHtml(receipt)}">Descargar PDF</button>` : '<span class="muted">Pendiente</span>'}</td></tr>`;
+          return `<tr><td data-label="Fecha">${escapeHtml(date(payment.payment_date))}</td><td data-label="Vivienda">${escapeHtml(payment.home_code)}</td><td data-label="Concepto">${escapeHtml(payment.concept || "Pago")}</td><td data-label="Folio">${escapeHtml(payment.folio || "—")}</td><td data-label="Monto" class="amount">${escapeHtml(money(payment.amount))}</td><td data-label="Comprobante">${receipt ? `<button type="button" class="receipt-link" data-receipt="${escapeHtml(receipt)}">Descargar PDF</button>` : '<span class="muted">Pendiente</span>'}</td></tr>`;
         }).join("");
       }
       status.textContent = `${payments.length} pago(s) encontrado(s)`;
@@ -245,7 +260,7 @@
       $("#adminAgreementStatus").textContent = dwelling?.agreement_status || (agreements.length ? "Con convenio" : "Sin convenio");
       $("#adminAgreementDetail").textContent = agreements.length ? `${agreements.length} convenio(s) registrado(s)` : "Sin convenio activo";
       summary.hidden = false;
-      paymentRows.innerHTML = payments.length ? payments.map((payment) => `<tr><td>${escapeHtml(date(payment.payment_date))}</td><td>${escapeHtml(payment.concept || "Pago")}</td><td>${escapeHtml(payment.folio || "—")}</td><td class="amount">${escapeHtml(money(payment.amount))}</td><td>${escapeHtml(payment.status || "—")}</td></tr>`).join("") : '<tr><td colspan="5" class="table-message">No hay pagos de ese año.</td></tr>';
+      paymentRows.innerHTML = payments.length ? payments.map((payment) => `<tr><td data-label="Fecha">${escapeHtml(date(payment.payment_date))}</td><td data-label="Concepto">${escapeHtml(payment.concept || "Pago")}</td><td data-label="Folio">${escapeHtml(payment.folio || "—")}</td><td data-label="Monto" class="amount">${escapeHtml(money(payment.amount))}</td><td data-label="Estatus">${escapeHtml(payment.status || "—")}</td></tr>`).join("") : '<tr><td colspan="5" class="table-message">No hay pagos de ese año.</td></tr>';
       agreementRows.innerHTML = agreements.length ? agreements.map((agreement) => `<article class="agreement-item"><strong>${escapeHtml(agreement.plan || "Convenio")}</strong><span>${escapeHtml(agreement.agreement_code || "Sin código")} · ${escapeHtml(agreement.status || "Sin estado")}</span><span>Pago ${escapeHtml(agreement.current_installment || 0)} de ${escapeHtml(agreement.total_installments || 0)}</span><span>Saldo: ${escapeHtml(money(agreement.balance))}${agreement.next_due_date ? ` · Próximo: ${escapeHtml(date(agreement.next_due_date))}` : ""}</span></article>`).join("") : '<p class="muted">No hay convenios para esta vivienda.</p>';
     } catch (error) {
       console.error(error);
@@ -284,7 +299,12 @@
       $("#adminAgreementRows").innerHTML = '<p class="muted">Consulta una vivienda para ver sus convenios.</p>';
     });
     configureRegularization();
-    document.querySelectorAll("[data-panel-target]").forEach((button) => button.addEventListener("click", () => playIntro(button.dataset.panelTarget)));
+    document.querySelectorAll("[data-panel-target]").forEach((button) => button.addEventListener("click", () => choosePanel(button)));
+    $("#mobileMenuToggle").addEventListener("click", () => {
+      const expanded = $("#mainNavigation").classList.toggle("is-open");
+      $("#mobileMenuToggle").setAttribute("aria-expanded", String(expanded));
+      $("#mobileMenuToggle").setAttribute("aria-label", expanded ? "Cerrar menú" : "Abrir menú");
+    });
     $("#homeLink").addEventListener("click", (event) => { event.preventDefault(); playIntro("inicio"); });
     window.addEventListener("message", (event) => {
       const frame = $("#introOverlay iframe");
