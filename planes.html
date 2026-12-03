@@ -4062,6 +4062,14 @@ function easeInOutCubic(t) {
 }
 
 function scrollToYSlow(targetY, duration = FLOW_TIMING.scroll) {
+  // Cuando el simulador está integrado, desplaza el portal completo.
+  try {
+    if (window.frameElement && new URLSearchParams(window.location.search).get('sinIntro') === '1' && window.parent.location.origin === window.location.origin) {
+      const top = window.parent.scrollY + window.frameElement.getBoundingClientRect().top + targetY;
+      window.parent.scrollTo({top:Math.max(0, top), behavior:prefersReducedMotion() ? 'auto' : 'smooth'});
+      return Promise.resolve();
+    }
+  } catch (_) { /* Cuando está separado, conserva el desplazamiento habitual. */ }
   const startY = window.scrollY || window.pageYOffset || 0;
   const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
   const destination = Math.max(0, Math.min(targetY, maxY));
@@ -5214,3 +5222,4 @@ document.addEventListener("visibilitychange", () => {
 
 </body>
 </html>
+

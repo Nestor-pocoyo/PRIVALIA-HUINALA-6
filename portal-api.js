@@ -23,6 +23,7 @@
   let introTimer = null;
   let introTarget = null;
   let choosing = false;
+  let regularizationCleanup = null;
 
   function showPanel(id) {
     if (id === "regularizacion") openRegularization();
@@ -136,17 +137,8 @@
   }
 
   function configureRegularization() {
-    const regularizationUrl = config?.regularizationUrl;
     const whatsappUrl = config?.whatsappUrl;
-    const open = $("#regularizationOpen");
-    const external = $("#regularizationExternal");
     const whatsapp = $("#whatsappLink");
-    if (regularizationUrl && !regularizationUrl.includes("TU-USUARIO")) {
-      open.href = regularizationUrl;
-      open.hidden = true;
-      external.href = regularizationUrl;
-      external.hidden = false;
-    }
     if (whatsappUrl && !whatsappUrl.includes("XXXXXXXXXX")) whatsapp.href = whatsappUrl;
     else whatsapp.hidden = true;
   }
@@ -156,9 +148,38 @@
     if (!regularizationUrl || regularizationUrl.includes("TU-USUARIO")) return;
     const url = new URL(regularizationUrl, window.location.href);
     url.searchParams.set("sinIntro", "1");
+    if (regularizationCleanup) regularizationCleanup();
     const frame = document.createElement("iframe");
     frame.title = "Programa de Regularización";
     frame.src = url.toString();
+    frame.setAttribute("scrolling", "no");
+    frame.addEventListener("load", () => {
+      let frameDocument;
+      try { frameDocument = frame.contentDocument; } catch { return; }
+      if (!frameDocument?.body) return;
+      let pending = false;
+      const resize = () => {
+        if (pending) return;
+        pending = true;
+        window.requestAnimationFrame(() => {
+          pending = false;
+          if (!frame.isConnected) return;
+          const root = frameDocument.getElementById("appRoot");
+          const viewportHeight = Math.max(520, window.innerHeight - 125);
+          const contentHeight = root && !root.hidden ? Math.ceil(root.getBoundingClientRect().height) : 0;
+          const height = Math.max(viewportHeight, contentHeight);
+          if (frame.style.height !== `${height}px`) frame.style.height = `${height}px`;
+        });
+      };
+      const sizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
+      const root = frameDocument.getElementById("appRoot");
+      if (root) sizeObserver?.observe(root);
+      const changes = new MutationObserver(resize);
+      changes.observe(frameDocument.body, {attributes:true, childList:true, subtree:true, attributeFilter:["hidden", "class", "style"]});
+      window.addEventListener("resize", resize);
+      regularizationCleanup = () => {sizeObserver?.disconnect(); changes.disconnect(); window.removeEventListener("resize", resize);};
+      resize();
+    });
     $("#regularizationFrame").replaceChildren(frame);
   }
 
