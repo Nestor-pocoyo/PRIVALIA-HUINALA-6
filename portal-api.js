@@ -1,0 +1,234 @@
+(function () {
+  "use strict";
+
+  const config = window.PORTAL_CONFIG;
+  const sessionKey = "tesoreria-sector-vi-portal-session-v1";
+  const minimumYear = 2026;
+  const months = ["Todos", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+
+  const $ = (selector) => document.querySelector(selector);
+  const escapeHtml = (value) => String(value == null ? "" : value).replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#039;", '"': "&quot;" })[character]);
+  const money = (value) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(Number(value || 0));
+  const date = (value) => value ? new Intl.DateTimeFormat("es-MX", { dateStyle: "medium" }).format(new Date(`${value}T12:00:00`)) : "—";
+  const baseUrl = () => String(config?.supabaseUrl || "").replace(/\/$/, "");
+  const isReady = () => baseUrl() && config?.anonKey && !baseUrl().includes("TU-PROYECTO");
+
+  function showPanel(id) {
+    document.querySelectorAll("[data-panel]").forEach((panel) => {
+      const active = panel.id === id;
+      panel.hidden = !active;
+      panel.classList.toggle("active", active);
+    });
+    document.querySelectorAll("[data-panel-target]").forEach((button) => button.classList.toggle("active", button.dataset.panelTarget === id));
+    window.location.hash = id;
+  }
+
+  function populateYears(select) {
+    const current = Math.max(minimumYear, new Date().getFullYear());
+    select.innerHTML = Array.from({ length: current - minimumYear + 1 }, (_, index) => current - index).map((year) => `<option value="${year}">${year}</option>`).join("");
+  }
+
+  function populateMonths(select) {
+    select.innerHTML = months.map((month, index) => `<option value="${index}">${month}</option>`).join("");
+  }
+
+  function readSession() {
+    try { return JSON.parse(sessionStorage.getItem(sessionKey) || "null"); } catch { return null; }
+  }
+
+  function saveSession(session) { sessionStorage.setItem(sessionKey, JSON.stringify(session)); }
+  function clearSession() { sessionStorage.removeItem(sessionKey); }
+
+  async function api(path, options = {}) {
+    if (!isReady()) throw new Error("El portal todavía no está configurado.");
+    const session = readSession();
+    const headers = new Headers(options.headers || {});
+    headers.set("apikey", config.anonKey);
+    if (session?.access_token) headers.set("Authorization", `Bearer ${session.access_token}`);
+    const response = await fetch(`${baseUrl()}/${path.replace(/^\//, "")}`, { ...options, headers });
+    const text = await response.text();
+    let payload = null;
+    try { payload = text ? JSON.parse(text) : null; } catch { payload = text; }
+    if (!response.ok) throw new Error(payload?.message || payload?.error_description || text || `Error ${response.status}`);
+    return payload;
+  }
+
+  async function downloadReceipt(path) {
+    const encoded = String(path).split("/").map(encodeURIComponent).join("/");
+    const signed = await api(`storage/v1/object/sign/${encodeURIComponent(config.receiptBucket || "comprobantes-publicos")}/${encoded}`, {
+      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({expiresIn:60})
+    });
+    if (!signed?.signedURL) throw new Error("No se pudo obtener el comprobante.");
+    const suffix = signed.signedURL.startsWith('/storage/v1/') ? signed.signedURL : `/storage/v1${signed.signedURL}`;
+    const response = await fetch(`${baseUrl()}${suffix}`, {cache:"no-store"});
+    if (!response.ok) throw new Error("El comprobante ya no está disponible.");
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = String(path).split("/").pop() || "comprobante.pdf";
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  function configureRegularization() {
+    const regularizationUrl = config?.regularizationUrl;
+    const whatsappUrl = config?.whatsappUrl;
+    const frame = $("#regularizationFrame");
+    const open = $("#regularizationOpen");
+    const external = $("#regularizationExternal");
+    const whatsapp = $("#whatsappLink");
+    if (regularizationUrl && !regularizationUrl.includes("TU-USUARIO")) {
+      frame.innerHTML = `<iframe title="Programa de Regularización" src="${escapeHtml(regularizationUrl)}"></iframe>`;
+      open.href = regularizationUrl;
+      open.hidden = true;
+      external.href = regularizationUrl;
+      external.hidden = false;
+    }
+    if (whatsappUrl && !whatsappUrl.includes("XXXXXXXXXX")) whatsapp.href = whatsappUrl;
+    else whatsapp.hidden = true;
+  }
+
+  async function searchPublicHistory(event) {
+    event?.preventDefault();
+    const status = $("#publicStatus");
+    const rows = $("#historyRows");
+    if (!isReady()) {
+      status.textContent = "Falta configurar el portal";
+      rows.innerHTML = '<tr><td colspan="6" class="table-message">Aún no hay conexión configurada.</td></tr>';
+      return;
+    }
+    const params = new URLSearchParams({
+      select: "source_key,payment_date,home_code,concept,folio,amount,receipt_path",
+      payment_year: `eq.${$("#historyYear").value}`,
+      order: "payment_date.desc,folio.desc,source_key.asc",
+      limit: "500"
+    });
+    const month = Number($("#historyMonth").value || 0);
+    const home = $("#historyHome").value.trim();
+    if (month) params.set("payment_month", `eq.${month}`);
+    if (home) params.set("home_code", `ilike.*${home.replace(/[*,()]/g, "")}*`);
+    try {
+      status.textContent = "Consultando…";
+      const payments = [];
+      for (let offset = 0; ; offset += 500) {
+        params.set("offset", String(offset));
+        const page = await api(`rest/v1/public_payment_history?${params.toString()}`);
+        payments.push(...page);
+        if (page.length < 500) break;
+      }
+      if (!payments.length) {
+        rows.innerHTML = '<tr><td colspan="6" class="table-message">No hay pagos publicados para esos filtros.</td></tr>';
+      } else {
+        rows.innerHTML = payments.map((payment) => {
+          const receipt = payment.receipt_path;
+          return `<tr><td>${escapeHtml(date(payment.payment_date))}</td><td>${escapeHtml(payment.home_code)}</td><td>${escapeHtml(payment.concept || "Pago")}</td><td>${escapeHtml(payment.folio || "—")}</td><td class="amount">${escapeHtml(money(payment.amount))}</td><td>${receipt ? `<button type="button" class="receipt-link" data-receipt="${escapeHtml(receipt)}">Descargar PDF</button>` : '<span class="muted">Pendiente</span>'}</td></tr>`;
+        }).join("");
+      }
+      status.textContent = `${payments.length} pago(s) encontrado(s)`;
+    } catch (error) {
+      console.error(error);
+      status.textContent = "No fue posible consultar";
+      rows.innerHTML = `<tr><td colspan="6" class="table-message">${escapeHtml(error.message)}</td></tr>`;
+    }
+  }
+
+  async function signIn(event) {
+    event.preventDefault();
+    const status = $("#adminLoginStatus");
+    const button = event.currentTarget.querySelector("button[type=submit]");
+    try {
+      button.disabled = true;
+      status.textContent = "Validando acceso…";
+      const response = await fetch(`${baseUrl()}/auth/v1/token?grant_type=password`, {
+        method: "POST",
+        headers: { apikey: config.anonKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ email: $("#adminEmail").value.trim(), password: $("#adminPassword").value })
+      });
+      const session = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(session.error_description || session.msg || "No se pudo iniciar sesión.");
+      saveSession({...session, expiresAt: Date.now() + (Number(session.expires_in) || 3600) * 1000});
+      const profile = await api(`rest/v1/profiles?select=role&id=eq.${encodeURIComponent(session.user.id)}`);
+      if (profile?.[0]?.role !== "admin") throw new Error("Esta cuenta no tiene permisos de Administración.");
+      $("#adminLogin").hidden = true;
+      $("#adminWorkspace").hidden = false;
+      status.textContent = "";
+    } catch (error) {
+      clearSession();
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function loadAdmin(event) {
+    event.preventDefault();
+    const home = $("#adminHome").value.trim().toUpperCase();
+    const year = $("#adminYear").value;
+    const summary = $("#adminSummary");
+    const paymentRows = $("#adminPaymentRows");
+    const agreementRows = $("#adminAgreementRows");
+    if (!home) return;
+    paymentRows.innerHTML = '<tr><td colspan="5" class="table-message">Consultando…</td></tr>';
+    try {
+      const encodedHome = encodeURIComponent(home);
+      const [dwellings, payments, agreements] = await Promise.all([
+        api(`rest/v1/dwellings?select=home_code,owner_name,payment_status,last_payment_date,agreement_status&home_code=eq.${encodedHome}&limit=1`),
+        api(`rest/v1/payment_records?select=payment_date,concept,folio,amount,status&home_code=eq.${encodedHome}&payment_year=eq.${encodeURIComponent(year)}&order=payment_date.desc,folio.desc`),
+        api(`rest/v1/regularization_agreements?select=agreement_code,plan,current_installment,total_installments,balance,status,next_due_date&home_code=eq.${encodedHome}&order=updated_at.desc`)
+      ]);
+      const dwelling = dwellings[0];
+      $("#adminHomeName").textContent = dwelling?.home_code || home;
+      $("#adminOwner").textContent = dwelling?.owner_name || "Sin propietario registrado";
+      $("#adminPaymentStatus").textContent = dwelling?.payment_status || "Sin estado";
+      $("#adminLastPayment").textContent = dwelling?.last_payment_date ? `Último pago: ${date(dwelling.last_payment_date)}` : "Sin pago registrado";
+      $("#adminAgreementStatus").textContent = dwelling?.agreement_status || (agreements.length ? "Con convenio" : "Sin convenio");
+      $("#adminAgreementDetail").textContent = agreements.length ? `${agreements.length} convenio(s) registrado(s)` : "Sin convenio activo";
+      summary.hidden = false;
+      paymentRows.innerHTML = payments.length ? payments.map((payment) => `<tr><td>${escapeHtml(date(payment.payment_date))}</td><td>${escapeHtml(payment.concept || "Pago")}</td><td>${escapeHtml(payment.folio || "—")}</td><td class="amount">${escapeHtml(money(payment.amount))}</td><td>${escapeHtml(payment.status || "—")}</td></tr>`).join("") : '<tr><td colspan="5" class="table-message">No hay pagos de ese año.</td></tr>';
+      agreementRows.innerHTML = agreements.length ? agreements.map((agreement) => `<article class="agreement-item"><strong>${escapeHtml(agreement.plan || "Convenio")}</strong><span>${escapeHtml(agreement.agreement_code || "Sin código")} · ${escapeHtml(agreement.status || "Sin estado")}</span><span>Pago ${escapeHtml(agreement.current_installment || 0)} de ${escapeHtml(agreement.total_installments || 0)}</span><span>Saldo: ${escapeHtml(money(agreement.balance))}${agreement.next_due_date ? ` · Próximo: ${escapeHtml(date(agreement.next_due_date))}` : ""}</span></article>`).join("") : '<p class="muted">No hay convenios para esta vivienda.</p>';
+    } catch (error) {
+      console.error(error);
+      summary.hidden = true;
+      paymentRows.innerHTML = `<tr><td colspan="5" class="table-message">${escapeHtml(error.message)}</td></tr>`;
+      agreementRows.innerHTML = '<p class="muted">No fue posible consultar los convenios.</p>';
+    }
+  }
+
+  function resumeAdmin() {
+    const session = readSession();
+    if (!session?.access_token || !session?.user?.id) return;
+    if (session.expiresAt && session.expiresAt <= Date.now() + 30000) { clearSession(); return; }
+    api(`rest/v1/profiles?select=role&id=eq.${encodeURIComponent(session.user.id)}`).then((profile) => {
+      if (profile?.[0]?.role === "admin") {
+        $("#adminLogin").hidden = true;
+        $("#adminWorkspace").hidden = false;
+      }
+    }).catch(clearSession);
+  }
+
+  function initialize() {
+    populateYears($("#historyYear"));
+    populateYears($("#adminYear"));
+    populateMonths($("#historyMonth"));
+    configureRegularization();
+    document.querySelectorAll("[data-panel-target]").forEach((button) => button.addEventListener("click", () => showPanel(button.dataset.panelTarget)));
+    $("#historyFilters").addEventListener("submit", searchPublicHistory);
+    $("#historyRows").addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-receipt]");
+      if (!button) return;
+      button.disabled = true;
+      try { await downloadReceipt(button.dataset.receipt); }
+      catch (error) { $("#publicStatus").textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+    $("#adminLogin").addEventListener("submit", signIn);
+    $("#adminFilters").addEventListener("submit", loadAdmin);
+    $("#logoutButton").addEventListener("click", () => { clearSession(); $("#adminWorkspace").hidden = true; $("#adminLogin").hidden = false; $("#adminPassword").value = ""; });
+    const target = window.location.hash.replace("#", "");
+    if (["regularizacion", "historial", "admin"].includes(target)) showPanel(target);
+    resumeAdmin();
+  }
+
+  initialize();
+})();
+
