@@ -5,6 +5,14 @@
   const sessionKey = "tesoreria-sector-vi-portal-session-v1";
   const minimumYear = 2026;
   const months = ["Todos", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+  // Mismo catálogo de viviendas que el simulador de regularización.
+  const homes = {
+    CALIPSO: [101,103,105,107,115,117,119,121,123,125,127,129,131],
+    CLIO: Array.from({length:22}, (_,i) => 101 + i * 2),
+    OLIMPIA: [...Array.from({length:35}, (_,i) => 100 + i),136,138,140,142,144,146,148,150],
+    ORION: [...Array.from({length:35}, (_,i) => 101 + i),137,139,141,143],
+    PARIS: [...Array.from({length:50}, (_,i) => 100 + i),151,153]
+  };
 
   const $ = (selector) => document.querySelector(selector);
   const escapeHtml = (value) => String(value == null ? "" : value).replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#039;", '"': "&quot;" })[character]);
@@ -60,6 +68,18 @@
 
   function populateMonths(select) {
     select.innerHTML = months.map((month, index) => `<option value="${index}">${month}</option>`).join("");
+  }
+
+  function populateHouseNumbers(street, number, optional) {
+    const values = homes[street.value];
+    number.disabled = !values;
+    number.innerHTML = values
+      ? `<option value="">${optional ? "Todos los números" : "Selecciona un número"}</option>${values.map(n => `<option value="${n}">${n}</option>`).join("")}`
+      : '<option value="">Primero selecciona una calle</option>';
+  }
+
+  function selectedHome(street, number) {
+    return homes[street]?.includes(Number(number)) ? `${street}-${Number(number)}` : "";
   }
 
   function readSession() {
@@ -143,9 +163,11 @@
       limit: "500"
     });
     const month = Number($("#historyMonth").value || 0);
-    const home = $("#historyHome").value.trim();
+    const street = $("#historyStreet").value;
+    const home = selectedHome(street, $("#historyNumber").value);
     if (month) params.set("payment_month", `eq.${month}`);
-    if (home) params.set("home_code", `ilike.*${home.replace(/[*,()]/g, "")}*`);
+    if (home) params.set("home_code", `eq.${home}`);
+    else if (homes[street]) params.set("home_code", `like.${street}-*`);
     try {
       status.textContent = "Consultando…";
       const payments = [];
@@ -201,7 +223,7 @@
 
   async function loadAdmin(event) {
     event.preventDefault();
-    const home = $("#adminHome").value.trim().toUpperCase();
+    const home = selectedHome($("#adminStreet").value, $("#adminNumber").value);
     const year = $("#adminYear").value;
     const summary = $("#adminSummary");
     const paymentRows = $("#adminPaymentRows");
@@ -249,6 +271,18 @@
     populateYears($("#historyYear"));
     populateYears($("#adminYear"));
     populateMonths($("#historyMonth"));
+    $("#historyStreet").addEventListener("change", () => populateHouseNumbers($("#historyStreet"), $("#historyNumber"), true));
+    $("#adminStreet").addEventListener("change", () => {
+      populateHouseNumbers($("#adminStreet"), $("#adminNumber"), false);
+      $("#adminSummary").hidden = true;
+      $("#adminPaymentRows").innerHTML = "";
+      $("#adminAgreementRows").innerHTML = '<p class="muted">Consulta una vivienda para ver sus convenios.</p>';
+    });
+    $("#adminNumber").addEventListener("change", () => {
+      $("#adminSummary").hidden = true;
+      $("#adminPaymentRows").innerHTML = "";
+      $("#adminAgreementRows").innerHTML = '<p class="muted">Consulta una vivienda para ver sus convenios.</p>';
+    });
     configureRegularization();
     document.querySelectorAll("[data-panel-target]").forEach((button) => button.addEventListener("click", () => playIntro(button.dataset.panelTarget)));
     $("#homeLink").addEventListener("click", (event) => { event.preventDefault(); playIntro("inicio"); });

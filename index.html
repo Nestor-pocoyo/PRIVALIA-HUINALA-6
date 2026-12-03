@@ -66,8 +66,11 @@
         <label>Mes
           <select id="historyMonth" name="month"></select>
         </label>
-        <label class="grow">Vivienda
-          <input id="historyHome" name="home" type="search" placeholder="Ej. ORION-108" autocomplete="off">
+        <label>Calle
+          <select id="historyStreet" name="street"><option value="">Todas las calles</option><option value="CALIPSO">Calipso</option><option value="CLIO">Clio</option><option value="OLIMPIA">Olimpia</option><option value="ORION">Orión</option><option value="PARIS">París</option></select>
+        </label>
+        <label>Número
+          <select id="historyNumber" name="number" disabled><option value="">Primero selecciona una calle</option></select>
         </label>
         <button class="button primary" type="submit">Buscar</button>
       </form>
@@ -101,8 +104,11 @@
 
       <section id="adminWorkspace" hidden>
         <form class="filters admin-filters" id="adminFilters">
-          <label class="grow">Vivienda
-            <input id="adminHome" type="search" placeholder="Ej. ORION-108" autocomplete="off" required>
+          <label>Calle
+            <select id="adminStreet" required><option value="">Selecciona una calle</option><option value="CALIPSO">Calipso</option><option value="CLIO">Clio</option><option value="OLIMPIA">Olimpia</option><option value="ORION">Orión</option><option value="PARIS">París</option></select>
+          </label>
+          <label>Número
+            <select id="adminNumber" required disabled><option value="">Primero selecciona una calle</option></select>
           </label>
           <label>Año
             <select id="adminYear"></select>
