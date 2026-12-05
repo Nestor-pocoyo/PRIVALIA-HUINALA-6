@@ -430,14 +430,18 @@
     const target=$("#adminActivity");
     target.textContent="Consultando actividad…";
     try {
-      const rows=await api('rest/v1/admin_activity_log?select=occurred_at,action,detail&order=occurred_at.desc&limit=50');
+      const [rows,profiles]=await Promise.all([
+        api('rest/v1/admin_activity_log?select=occurred_at,actor_id,action,detail&order=occurred_at.desc&limit=50'),
+        api('rest/v1/profiles?select=id,email')
+      ]);
       if (!adminVerified) return;
       target.innerHTML=rows.length?rows.map(row=>{
         const when=new Date(row.occurred_at);
         const time=Number.isNaN(when.getTime())?'Fecha no disponible':new Intl.DateTimeFormat('es-MX',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Monterrey'}).format(when);
         const detail=row.detail||{};
         const description=row.action==='publicacion'?`Datos publicados · ${detail.pagos ?? 0} pagos · ${detail.viviendas ?? 0} viviendas`:row.action==='comprobante'?`Comprobante vinculado · ${detail.vivienda || 'Vivienda'} · folio ${detail.folio || '—'}`:row.action==='reporte'?`Reporte publicado · ${detail.mes || '—'}/${detail['año'] || '—'}`:'Actividad registrada';
-        return `<article class="agreement-item"><strong>${escapeHtml(description)}</strong><span>${escapeHtml(time)}</span></article>`;
+        const actor=profiles.find(profile=>profile.id===row.actor_id)?.email || 'Sistema';
+        return `<article class="agreement-item"><strong>${escapeHtml(description)}</strong><span>${escapeHtml(time)} · ${escapeHtml(actor)}</span></article>`;
       }).join(''):'<p class="muted">Todavía no hay actividad registrada.</p>';
     } catch { if (adminVerified) target.textContent='No fue posible consultar la actividad. Inténtalo de nuevo.'; }
   }
