@@ -7,7 +7,10 @@
 .annual-coverage p{margin:9px 0;color:#695b52;font-size:12px;line-height:1.45}
 .annual-coverage-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .annual-coverage-month{padding:8px 2px;text-align:center;border:1px solid #e4ded8;border-radius:9px;background:#f5f1ee;color:#6a6460;font-size:11px;font-weight:750}
-.annual-coverage-month.covered{background:#f6dda0;border-color:#d2aa4c;color:#68480a}
+.annual-coverage-month.paid{background:#d9f2e1;border-color:#91cca2;color:#176236}
+.annual-coverage-month.annual{background:#f6dda0;border-color:#d2aa4c;color:#68480a}
+.annual-coverage-month.pending{background:#fce4e5;border-color:#e2aaaa;color:#9a292e}
+.annual-coverage-month.review{background:#ece7ee;border-color:#cbbfcf;color:#615568}
 .annual-coverage-status{min-height:17px}
 @media(max-width:430px){.annual-coverage-months{grid-template-columns:repeat(4,minmax(0,1fr))}.annual-coverage{padding:13px}}
 
