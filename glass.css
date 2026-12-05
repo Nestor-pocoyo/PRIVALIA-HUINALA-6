@@ -37,6 +37,14 @@ body.showing-regularization .regularization-frame iframe{width:100%;border:0}
 .auth-card{padding:27px;gap:18px}.auth-card h2{font-size:24px}.auth-card .button{min-height:50px}
 th{background:rgba(214,193,225,.62);color:var(--purple-dark)}td{border-color:rgba(102,66,113,.12)}
 footer{background:rgba(250,242,251,.45);border-color:rgba(255,255,255,.7)}
+.panel.active{animation:panel-enter .24s ease-out both}
+@keyframes panel-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.home-option:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 20%,rgba(255,255,255,.5) 50%,transparent 80%);transform:translateX(-130%);transition:transform .3s ease}
+.home-option:active:after,.home-option.is-choosing:after{transform:translateX(130%)}
+.month-chip.annual{background:#faeab4;color:#725009;border:1px solid #d6b34f}
+.month-chip strong span{font-family:system-ui,sans-serif;font-size:12px}
+.data-status.is-loading:before{content:"";display:inline-block;width:12px;height:12px;margin-right:7px;border:2px solid rgba(75,20,93,.22);border-top-color:#6a2174;border-radius:50%;vertical-align:-2px;animation:portal-spin .7s linear infinite}
+@keyframes portal-spin{to{transform:rotate(360deg)}}
 @media(min-width:761px) and (max-width:1000px){.home-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){
   .publication-info{margin:7px 0 -17px;padding:0 18px;font-size:10px}
@@ -53,7 +61,13 @@ footer{background:rgba(250,242,251,.45);border-color:rgba(255,255,255,.7)}
   .section-heading{text-align:center;margin-bottom:24px}.section-heading h1{font-size:35px}.section-heading p:not(.section-label){font-size:14px;line-height:1.5}.split-heading{align-items:center;gap:10px}.data-status{font-size:12px}
   .filters{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:18px}.filters .street-filter,.filters .number-filter{grid-column:1 / -1}.filters .button{grid-column:1 / -1}.admin-filters{margin-top:22px}.admin-filters label{grid-column:1/-1}.admin-filters .button{grid-column:1/-1}
   .auth-card{max-width:none;padding:22px}.table-wrap{overflow:hidden}table{min-width:0;display:block}thead{display:none}tbody{display:block}tbody tr{display:grid;grid-template-columns:1fr 1fr;padding:12px 14px;border-bottom:1px solid rgba(102,66,113,.16);gap:5px}tbody tr:last-child{border-bottom:0}td{min-width:0;padding:7px 5px;border:0;text-align:left!important;overflow-wrap:anywhere}td[data-label]:before{content:attr(data-label);display:block;color:#766579;font-size:10px;font-weight:800;text-transform:uppercase;margin-bottom:4px}.table-message{grid-column:1/-1;padding:25px 8px}.receipt-link{min-height:40px}
+  #historial .table-wrap{background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:visible}
+  #historial tbody{display:grid;gap:12px}
+  #historial tbody tr{border:1px solid rgba(255,255,255,.95);border-radius:18px;padding:14px 16px;background:rgba(252,246,253,.72);box-shadow:0 8px 20px rgba(62,24,75,.12)}
+  #historial td[data-label="Monto"]{font-weight:800;color:#3b0e4d}
+  #historial td[data-label="Comprobante"]{grid-column:1/-1}
+  #historial .receipt-link{padding:8px 13px;border:1px solid rgba(102,50,112,.25);border-radius:10px;background:rgba(255,255,255,.65);text-decoration:none}
   .report-item{align-items:flex-start;flex-direction:column}.report-upload-form{display:grid;grid-template-columns:1fr 1fr}.report-upload-form label:nth-child(3),.report-upload-form button{grid-column:1/-1}.report-upload-form input{width:100%}
 }
-@media(prefers-reduced-motion:reduce){.home-option,.button{transition:none!important}.home-option:hover,.home-option:active,.home-option.is-choosing,.button:active{transform:none!important}}
+@media(prefers-reduced-motion:reduce){.home-option,.button,.home-option:after{transition:none!important}.home-option:hover,.home-option:active,.home-option.is-choosing,.button:active{transform:none!important}.panel.active,.data-status.is-loading:before{animation:none!important}}
 
