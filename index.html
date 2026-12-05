@@ -52,7 +52,7 @@
         <div>
           <p class="section-label">Consulta</p>
           <h1>Historial de pagos</h1>
-          <p>Pagos publicados desde 2026. Filtra por año, mes o vivienda.</p>
+          <p>Pagos publicados desde 2026. Selecciona una vivienda y el periodo que deseas consultar.</p>
         </div>
         <span class="data-status" id="publicStatus" role="status">Listo para consultar</span>
       </div>
@@ -65,10 +65,10 @@
           <select id="historyMonth" name="month"></select>
         </label>
         <label class="street-filter">Calle
-          <select id="historyStreet" name="street"><option value="">Todas las calles</option><option value="CALIPSO">Calipso</option><option value="CLIO">Clio</option><option value="OLIMPIA">Olimpia</option><option value="ORION">Orión</option><option value="PARIS">París</option></select>
+          <select id="historyStreet" name="street" required><option value="">Selecciona una calle</option><option value="CALIPSO">Calipso</option><option value="CLIO">Clio</option><option value="OLIMPIA">Olimpia</option><option value="ORION">Orión</option><option value="PARIS">París</option></select>
         </label>
         <label class="number-filter">Número
-          <select id="historyNumber" name="number" disabled><option value="">Primero selecciona una calle</option></select>
+          <select id="historyNumber" name="number" required disabled><option value="">Primero selecciona una calle</option></select>
         </label>
         <button class="button primary" type="submit">Buscar</button>
       </form>
@@ -76,7 +76,7 @@
       <div class="table-wrap">
         <table>
           <thead><tr><th>Fecha</th><th>Vivienda</th><th>Concepto</th><th>Folio</th><th class="amount">Monto</th><th>Comprobante</th></tr></thead>
-          <tbody id="historyRows"><tr><td colspan="6" class="table-message">Elige un periodo y presiona Buscar.</td></tr></tbody>
+          <tbody id="historyRows"><tr><td colspan="6" class="table-message">Elige una vivienda y un periodo, y presiona Buscar.</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -154,4 +154,3 @@
   <script src="portal-api.js"></script>
 </body>
 </html>
-
