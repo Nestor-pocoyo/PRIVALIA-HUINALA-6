@@ -372,6 +372,7 @@
         body: JSON.stringify({ email: $("#adminEmail").value.trim(), password: $("#adminPassword").value })
       });
       const session = await response.json().catch(() => ({}));
+      if (response.status === 429) throw new Error("Demasiados intentos. Espera unos minutos y vuelve a intentar.");
       if (!response.ok) throw new Error(session.error_description || session.msg || "No se pudo iniciar sesión.");
       saveSession({...session, expiresAt: Date.now() + (Number(session.expires_in) || 3600) * 1000});
       const profile = await api(`rest/v1/profiles?select=role&id=eq.${encodeURIComponent(session.user.id)}`);
