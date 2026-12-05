@@ -80,9 +80,11 @@
     }, reduced ? 0 : 200);
   }
 
-  function populateYears(select) {
+  function populateYears(select, includeNextYear = false) {
     const current = Math.max(minimumYear, new Date().getFullYear());
-    select.innerHTML = Array.from({ length: current - minimumYear + 1 }, (_, index) => current - index).map((year) => `<option value="${year}">${year}</option>`).join("");
+    const latest = current + (includeNextYear ? 1 : 0);
+    select.innerHTML = Array.from({ length: latest - minimumYear + 1 }, (_, index) => latest - index).map((year) => `<option value="${year}">${year}</option>`).join("");
+    select.value = String(current);
   }
 
   function populateMonths(select) {
@@ -358,7 +360,7 @@
 
   function initialize() {
     populateYears($("#historyYear"));
-    populateYears($("#adminYear"));
+    populateYears($("#adminYear"), true);
     populateYears($("#reportsYear"));
     populateYears($("#uploadReportYear"));
     populateMonths($("#historyMonth"));
