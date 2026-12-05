@@ -3,6 +3,9 @@
 
   const config = window.PORTAL_CONFIG;
   const sessionKey = "tesoreria-sector-vi-portal-session-v1";
+  const historyLimitKey = "sector-vi-historial-viviendas-v1";
+  const historyLimitMs = 24 * 60 * 60 * 1000;
+  let adminVerified = false;
   const minimumYear = 2026;
   const months = ["Todos", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
   // Mismo catálogo de viviendas que el simulador de regularización.
@@ -110,7 +113,24 @@
   }
 
   function saveSession(session) { sessionStorage.setItem(sessionKey, JSON.stringify(session)); }
-  function clearSession() { sessionStorage.removeItem(sessionKey); }
+  function clearSession() { adminVerified = false; sessionStorage.removeItem(sessionKey); }
+
+  function allowHistoryHome(home) {
+    const session = readSession();
+    if (adminVerified && session?.access_token && (!session.expiresAt || session.expiresAt > Date.now())) return true;
+    try {
+      const now = Date.now();
+      let entries = JSON.parse(localStorage.getItem(historyLimitKey) || '[]');
+      if (!Array.isArray(entries)) entries = [];
+      entries = entries.filter(e => typeof e?.home === 'string' && Number.isFinite(e.at) && e.at > now - historyLimitMs && e.at <= now);
+      if (!entries.some(e => e.home === home)) {
+        if (entries.length >= 2) return false;
+        entries.push({home, at:now});
+      }
+      localStorage.setItem(historyLimitKey, JSON.stringify(entries));
+      return true;
+    } catch { return false; }
+  }
 
   async function api(path, options = {}) {
     if (!isReady()) throw new Error("El portal todavía no está configurado.");
@@ -271,9 +291,18 @@
     const month = Number($("#historyMonth").value || 0);
     const street = $("#historyStreet").value;
     const home = selectedHome(street, $("#historyNumber").value);
+    if (!home) {
+      status.textContent = "Selecciona una calle y un número";
+      rows.innerHTML = '<tr><td colspan="6" class="table-message">Selecciona una vivienda para consultar sus pagos.</td></tr>';
+      return;
+    }
+    if (!allowHistoryHome(home)) {
+      status.textContent = "Límite de viviendas alcanzado";
+      rows.innerHTML = '<tr><td colspan="6" class="table-message">Puedes consultar hasta dos viviendas en 24 horas desde este navegador. Inténtalo más tarde o inicia sesión como Admin.</td></tr>';
+      return;
+    }
     if (month) params.set("payment_month", `eq.${month}`);
-    if (home) params.set("home_code", `eq.${home}`);
-    else if (homes[street]) params.set("home_code", `like.${street}-*`);
+    params.set("home_code", `eq.${home}`);
     try {
       status.classList?.add('is-loading');
       status.textContent = "Buscando pagos…";
@@ -317,6 +346,7 @@
       saveSession({...session, expiresAt: Date.now() + (Number(session.expires_in) || 3600) * 1000});
       const profile = await api(`rest/v1/profiles?select=role&id=eq.${encodeURIComponent(session.user.id)}`);
       if (profile?.[0]?.role !== "admin") throw new Error("Esta cuenta no tiene permisos de Administración.");
+      adminVerified = true;
       $("#adminLogin").hidden = true;
       $("#adminWorkspace").hidden = false;
       status.textContent = "";
@@ -370,6 +400,7 @@
     if (session.expiresAt && session.expiresAt <= Date.now() + 30000) { clearSession(); return; }
     api(`rest/v1/profiles?select=role&id=eq.${encodeURIComponent(session.user.id)}`).then((profile) => {
       if (profile?.[0]?.role === "admin") {
+        adminVerified = true;
         $("#adminLogin").hidden = true;
         $("#adminWorkspace").hidden = false;
       }
@@ -387,7 +418,7 @@
     populateMonths($("#reportsMonth"));
     $("#uploadReportMonth").innerHTML=months.slice(1).map((month,index)=>`<option value="${index+1}">${month}</option>`).join("");
     $("#uploadReportMonth").value=String(new Date().getMonth()+1);
-    $("#historyStreet").addEventListener("change", () => populateHouseNumbers($("#historyStreet"), $("#historyNumber"), true));
+    $("#historyStreet").addEventListener("change", () => populateHouseNumbers($("#historyStreet"), $("#historyNumber"), false));
     $("#adminStreet").addEventListener("change", () => {
       populateHouseNumbers($("#adminStreet"), $("#adminNumber"), false);
       $("#adminSummary").hidden = true;
@@ -453,4 +484,3 @@
 
   initialize();
 })();
-
