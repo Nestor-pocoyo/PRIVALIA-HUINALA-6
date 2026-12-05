@@ -5,7 +5,10 @@
   const sessionKey = "tesoreria-sector-vi-portal-session-v1";
   const historyLimitKey = "sector-vi-historial-viviendas-v1";
   const historyLimitMs = 24 * 60 * 60 * 1000;
+  const adminIdleMs = 15 * 60 * 1000;
+  const adminActivityKey = "tesoreria-sector-vi-admin-activity-v1";
   let adminVerified = false;
+  let adminIdleTimer = null;
   const minimumYear = 2026;
   const months = ["Todos", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
   // Mismo catálogo de viviendas que el simulador de regularización.
@@ -113,7 +116,40 @@
   }
 
   function saveSession(session) { sessionStorage.setItem(sessionKey, JSON.stringify(session)); }
-  function clearSession() { adminVerified = false; sessionStorage.removeItem(sessionKey); }
+  function clearSession() { adminVerified = false; window.clearTimeout(adminIdleTimer); sessionStorage.removeItem(sessionKey); sessionStorage.removeItem(adminActivityKey); }
+
+  function lockAdmin(message) {
+    const session = readSession();
+    clearSession();
+    $("#adminWorkspace").hidden = true;
+    $("#adminLogin").hidden = false;
+    $("#adminPassword").value = "";
+    $("#adminSummary").hidden = true;
+    $("#adminCalendar").hidden = true;
+    $("#adminPaymentRows").innerHTML = "";
+    $("#adminAgreementRows").innerHTML = "";
+    $("#adminActivity").innerHTML = "";
+    $("#adminLoginStatus").textContent = message || "";
+    if (session?.access_token) fetch(`${baseUrl()}/auth/v1/logout?scope=local`, {
+      method:"POST", headers:{apikey:config.anonKey,Authorization:`Bearer ${session.access_token}`}
+    }).catch(() => {});
+  }
+
+  function checkAdminIdle() {
+    if (!readSession()?.access_token) return;
+    const last=Number(sessionStorage.getItem(adminActivityKey));
+    if (!last || Date.now()-last >= adminIdleMs) { lockAdmin("Sesión cerrada por inactividad. Vuelve a iniciar sesión."); return; }
+    window.clearTimeout(adminIdleTimer);
+    adminIdleTimer=window.setTimeout(checkAdminIdle, Math.max(1,adminIdleMs-(Date.now()-last)));
+  }
+
+  function noteAdminActivity() {
+    if (!adminVerified || !readSession()?.access_token) return;
+    const last=Number(sessionStorage.getItem(adminActivityKey));
+    if (last && Date.now()-last >= adminIdleMs) { checkAdminIdle(); return; }
+    sessionStorage.setItem(adminActivityKey,String(Date.now()));
+    checkAdminIdle();
+  }
 
   function allowHistoryHome(home) {
     const session = readSession();
@@ -150,9 +186,9 @@
     const status = $("#publicationInfo"); if (!status) return;
     if (!isReady()) { status.textContent="Última publicación: no disponible"; return; }
     try {
-      const response = await fetch(`${baseUrl()}/rest/v1/public_payment_history?select=updated_at&order=updated_at.desc&limit=1`,{headers:{apikey:config.anonKey},cache:"no-store"});
+      const response = await fetch(`${baseUrl()}/rest/v1/rpc/ultima_publicacion_portal`,{method:'POST',headers:{apikey:config.anonKey,'Content-Type':'application/json'},body:'{}',cache:'no-store'});
       if(!response.ok) throw new Error('No disponible');
-      const rows=await response.json(), timestamp=rows?.[0]?.updated_at, when=new Date(timestamp);
+      const timestamp=await response.json(), when=new Date(timestamp);
       if(!timestamp||Number.isNaN(when.getTime())) { status.textContent="Aún no hay pagos publicados"; return; }
       status.textContent=`Última actualización publicada: ${new Intl.DateTimeFormat('es-MX',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Monterrey'}).format(when)}`;
     } catch { status.textContent="Última publicación: no disponible"; }
@@ -282,12 +318,6 @@
       rows.innerHTML = '<tr><td colspan="6" class="table-message">Aún no hay conexión configurada.</td></tr>';
       return;
     }
-    const params = new URLSearchParams({
-      select: "source_key,payment_date,home_code,concept,folio,amount,receipt_path",
-      payment_year: `eq.${$("#historyYear").value}`,
-      order: "payment_date.desc,folio.desc,source_key.asc",
-      limit: "500"
-    });
     const month = Number($("#historyMonth").value || 0);
     const street = $("#historyStreet").value;
     const home = selectedHome(street, $("#historyNumber").value);
@@ -301,15 +331,15 @@
       rows.innerHTML = '<tr><td colspan="6" class="table-message">Puedes consultar hasta dos viviendas en 24 horas desde este navegador. Inténtalo más tarde o inicia sesión como Admin.</td></tr>';
       return;
     }
-    if (month) params.set("payment_month", `eq.${month}`);
-    params.set("home_code", `eq.${home}`);
     try {
       status.classList?.add('is-loading');
       status.textContent = "Buscando pagos…";
       const payments = [];
       for (let offset = 0; ; offset += 500) {
-        params.set("offset", String(offset));
-        const page = await api(`rest/v1/public_payment_history?${params.toString()}`);
+        const result = await api('rest/v1/rpc/consultar_historial_limitado', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_home:home,p_year:Number($("#historyYear").value),p_month:month,p_offset:offset})});
+        if (result?.limited) throw new Error('Se alcanzó el límite de consultas. Inténtalo de nuevo en unos minutos.');
+        if (!Array.isArray(result?.payments)) throw new Error('No fue posible consultar los pagos.');
+        const page = result.payments;
         payments.push(...page);
         if (page.length < 500) break;
       }
@@ -347,6 +377,8 @@
       const profile = await api(`rest/v1/profiles?select=role&id=eq.${encodeURIComponent(session.user.id)}`);
       if (profile?.[0]?.role !== "admin") throw new Error("Esta cuenta no tiene permisos de Administración.");
       adminVerified = true;
+      sessionStorage.setItem(adminActivityKey,String(Date.now()));
+      checkAdminIdle();
       $("#adminLogin").hidden = true;
       $("#adminWorkspace").hidden = false;
       status.textContent = "";
@@ -394,13 +426,33 @@
     }
   }
 
+  async function loadActivity() {
+    const target=$("#adminActivity");
+    target.textContent="Consultando actividad…";
+    try {
+      const rows=await api('rest/v1/admin_activity_log?select=occurred_at,action,detail&order=occurred_at.desc&limit=50');
+      if (!adminVerified) return;
+      target.innerHTML=rows.length?rows.map(row=>{
+        const when=new Date(row.occurred_at);
+        const time=Number.isNaN(when.getTime())?'Fecha no disponible':new Intl.DateTimeFormat('es-MX',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Monterrey'}).format(when);
+        const detail=row.detail||{};
+        const description=row.action==='publicacion'?`Datos publicados · ${detail.pagos ?? 0} pagos · ${detail.viviendas ?? 0} viviendas`:row.action==='comprobante'?`Comprobante vinculado · ${detail.vivienda || 'Vivienda'} · folio ${detail.folio || '—'}`:row.action==='reporte'?`Reporte publicado · ${detail.mes || '—'}/${detail['año'] || '—'}`:'Actividad registrada';
+        return `<article class="agreement-item"><strong>${escapeHtml(description)}</strong><span>${escapeHtml(time)}</span></article>`;
+      }).join(''):'<p class="muted">Todavía no hay actividad registrada.</p>';
+    } catch { if (adminVerified) target.textContent='No fue posible consultar la actividad. Inténtalo de nuevo.'; }
+  }
+
   function resumeAdmin() {
     const session = readSession();
     if (!session?.access_token || !session?.user?.id) return;
+    if (!Number(sessionStorage.getItem(adminActivityKey)) || Date.now()-Number(sessionStorage.getItem(adminActivityKey)) >= adminIdleMs) { lockAdmin("Sesión cerrada por inactividad. Vuelve a iniciar sesión."); return; }
     if (session.expiresAt && session.expiresAt <= Date.now() + 30000) { clearSession(); return; }
     api(`rest/v1/profiles?select=role&id=eq.${encodeURIComponent(session.user.id)}`).then((profile) => {
       if (profile?.[0]?.role === "admin") {
+        if (!readSession()?.access_token) return;
         adminVerified = true;
+        checkAdminIdle();
+        if (!adminVerified) return;
         $("#adminLogin").hidden = true;
         $("#adminWorkspace").hidden = false;
       }
@@ -408,6 +460,8 @@
   }
 
   function initialize() {
+    ['pointerdown','keydown','touchstart'].forEach(type=>document.addEventListener(type,noteAdminActivity,{passive:true}));
+    document.addEventListener('visibilitychange',checkAdminIdle);
     showLastPublication();
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')showLastPublication()});
     populateYears($("#historyYear"));
@@ -476,7 +530,8 @@
     });
     $("#adminLogin").addEventListener("submit", signIn);
     $("#adminFilters").addEventListener("submit", loadAdmin);
-    $("#logoutButton").addEventListener("click", () => { clearSession(); $("#adminWorkspace").hidden = true; $("#adminLogin").hidden = false; $("#adminPassword").value = ""; });
+    $("#loadActivity").addEventListener("click", loadActivity);
+    $("#logoutButton").addEventListener("click", () => lockAdmin(""));
     showPanel("inicio");
     playIntro("inicio");
     resumeAdmin();
