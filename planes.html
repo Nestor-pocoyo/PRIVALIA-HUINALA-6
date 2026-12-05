@@ -4204,7 +4204,8 @@ function updateHomeSummary() {
   window.setTimeout(async () => {
     if (flowId !== interactionFlowId) return;
     setWizardStep(2);
-    const scrolling = scrollToElementSlow(nextStep, { duration: FLOW_TIMING.scroll });
+    const coveragePanel = $("annualCoverage");
+    const scrolling = scrollToElementSlow(coveragePanel && !coveragePanel.hidden ? coveragePanel : nextStep, { duration: FLOW_TIMING.scroll });
     window.setTimeout(() => {
       if (flowId === interactionFlowId) revealFlow(nextStep);
     }, FLOW_TIMING.revealLead);
