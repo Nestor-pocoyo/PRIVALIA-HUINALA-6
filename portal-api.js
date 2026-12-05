@@ -124,6 +124,18 @@
     return payload;
   }
 
+  async function showLastPublication() {
+    const status = $("#publicationInfo"); if (!status) return;
+    if (!isReady()) { status.textContent="Última publicación: no disponible"; return; }
+    try {
+      const response = await fetch(`${baseUrl()}/rest/v1/public_payment_history?select=updated_at&order=updated_at.desc&limit=1`,{headers:{apikey:config.anonKey},cache:"no-store"});
+      if(!response.ok) throw new Error('No disponible');
+      const rows=await response.json(), timestamp=rows?.[0]?.updated_at, when=new Date(timestamp);
+      if(!timestamp||Number.isNaN(when.getTime())) { status.textContent="Aún no hay pagos publicados"; return; }
+      status.textContent=`Última actualización publicada: ${new Intl.DateTimeFormat('es-MX',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Monterrey'}).format(when)}`;
+    } catch { status.textContent="Última publicación: no disponible"; }
+  }
+
   async function downloadReceipt(path, bucket = config.receiptBucket || "comprobantes-publicos", filename = "") {
     const encoded = String(path).split("/").map(encodeURIComponent).join("/");
     const signed = await api(`storage/v1/object/sign/${encodeURIComponent(bucket)}/${encoded}`, {
@@ -359,6 +371,8 @@
   }
 
   function initialize() {
+    showLastPublication();
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')showLastPublication()});
     populateYears($("#historyYear"));
     populateYears($("#adminYear"), true);
     populateYears($("#reportsYear"));
