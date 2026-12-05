@@ -194,9 +194,9 @@
     $("#adminCalendarMonths").innerHTML = abbreviations.map((name, index) => {
       const period=`${year}-${String(index+1).padStart(2,'0')}`, raw=statuses?.[period] || "Sin dato";
       const covered=raw==="Pagado" || raw==="Anualidad", review=raw==="En revisión" || raw==="En conflicto";
-      const type=raw==="Anualidad"?"annual":covered?"paid":review?"review":raw==="Pendiente"?"pending":"unknown";
+      const type=covered?"paid":review?"review":raw==="Pendiente"?"pending":"unknown";
       const label=covered?(raw==="Anualidad"?"Anualidad":"Pagado"):review?"Revisar":raw==="Pendiente"?"Pendiente":period>current?"Futuro":"Sin dato";
-      const mark=type==='annual'?'★':type==='paid'?'✓':type==='review'||type==='pending'?'!':'—';
+      const mark=type==='paid'?'✓':type==='review'||type==='pending'?'!':'—';
       return `<div class="month-chip ${type}" title="${escapeHtml(months[index+1])}: ${escapeHtml(raw)}"><strong>${name} <span aria-hidden="true">${mark}</span></strong><small>${label}</small></div>`;
     }).join("");
     $("#adminCalendarNote").textContent = statuses ? "Datos de la última publicación desde Tesorería." : "Aún no se ha publicado el estado mensual. Actualiza y publica desde Tesorería.";
