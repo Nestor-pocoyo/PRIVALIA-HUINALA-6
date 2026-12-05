@@ -76,8 +76,10 @@
       $("#mainNavigation").classList.remove("is-open");
       $("#mobileMenuToggle").setAttribute("aria-expanded", "false");
       $("#mobileMenuToggle").setAttribute("aria-label", "Abrir menú");
-      playIntro(button.dataset.panelTarget);
-    }, reduced ? 0 : 200);
+      const target=button.dataset.panelTarget;
+      if(target==='inicio')playIntro(target);
+      else {showPanel(target);window.scrollTo({top:0,behavior:'auto'});}
+    }, reduced ? 0 : 160);
   }
 
   function populateYears(select, includeNextYear = false) {
@@ -160,11 +162,13 @@
     const params = new URLSearchParams({select:"report_year,report_month,storage_path",report_year:`eq.${year}`,order:"report_month.desc"});
     if (month) params.set("report_month", `eq.${month}`);
     try {
-      status.textContent = "Consultando…";
+      status.classList?.add('is-loading');
+      status.textContent = "Buscando reportes…";
       const reports = await api(`rest/v1/monthly_reports?${params}`);
       list.innerHTML = reports.length ? reports.map(report => `<article class="report-item"><strong>${escapeHtml(months[report.report_month])} ${escapeHtml(report.report_year)}</strong><button type="button" class="button primary" data-report-path="${escapeHtml(report.storage_path)}" data-year="${escapeHtml(report.report_year)}" data-month="${escapeHtml(report.report_month)}">Descargar PDF</button></article>`).join("") : '<p class="muted">No hay reportes publicados para este periodo.</p>';
       status.textContent = `${reports.length} reporte(s) encontrado(s)`;
     } catch(error) { status.textContent = "No fue posible consultar los reportes."; list.textContent = error.message; }
+    finally { status.classList?.remove('is-loading'); }
   }
 
   async function uploadReport(event) {
@@ -190,9 +194,10 @@
     $("#adminCalendarMonths").innerHTML = abbreviations.map((name, index) => {
       const period=`${year}-${String(index+1).padStart(2,'0')}`, raw=statuses?.[period] || "Sin dato";
       const covered=raw==="Pagado" || raw==="Anualidad", review=raw==="En revisión" || raw==="En conflicto";
-      const type=covered?"paid":review?"review":raw==="Pendiente"?"pending":"unknown";
+      const type=raw==="Anualidad"?"annual":covered?"paid":review?"review":raw==="Pendiente"?"pending":"unknown";
       const label=covered?(raw==="Anualidad"?"Anualidad":"Pagado"):review?"Revisar":raw==="Pendiente"?"Pendiente":period>current?"Futuro":"Sin dato";
-      return `<div class="month-chip ${type}" title="${escapeHtml(months[index+1])}: ${escapeHtml(raw)}"><strong>${name}</strong><small>${label}</small></div>`;
+      const mark=type==='annual'?'★':type==='paid'?'✓':type==='review'||type==='pending'?'!':'—';
+      return `<div class="month-chip ${type}" title="${escapeHtml(months[index+1])}: ${escapeHtml(raw)}"><strong>${name} <span aria-hidden="true">${mark}</span></strong><small>${label}</small></div>`;
     }).join("");
     $("#adminCalendarNote").textContent = statuses ? "Datos de la última publicación desde Tesorería." : "Aún no se ha publicado el estado mensual. Actualiza y publica desde Tesorería.";
     $("#adminCalendar").hidden=false;
@@ -270,7 +275,8 @@
     if (home) params.set("home_code", `eq.${home}`);
     else if (homes[street]) params.set("home_code", `like.${street}-*`);
     try {
-      status.textContent = "Consultando…";
+      status.classList?.add('is-loading');
+      status.textContent = "Buscando pagos…";
       const payments = [];
       for (let offset = 0; ; offset += 500) {
         params.set("offset", String(offset));
@@ -291,7 +297,7 @@
       console.error(error);
       status.textContent = "No fue posible consultar";
       rows.innerHTML = `<tr><td colspan="6" class="table-message">${escapeHtml(error.message)}</td></tr>`;
-    }
+    } finally { status.classList?.remove('is-loading'); }
   }
 
   async function signIn(event) {
@@ -412,10 +418,10 @@
     $("#reportsFilters").addEventListener("submit",searchReports);
     $("#reportsList").addEventListener("click",async event=>{
       const button=event.target.closest("[data-report-path]"); if(!button)return;
-      button.disabled=true;
+      const original=button.textContent;button.disabled=true;button.textContent='Preparando PDF…';
       try { await downloadReceipt(button.dataset.reportPath,"reportes-mensuales",`Reporte_${button.dataset.year}-${String(button.dataset.month).padStart(2,'0')}.pdf`); }
       catch(error) { $("#reportsStatus").textContent=error.message; }
-      finally {button.disabled=false;}
+      finally {button.disabled=false;button.textContent=original;}
     });
     $("#reportUploadForm").addEventListener("submit",uploadReport);
     $("#toggleAdminPassword").addEventListener("click", () => {
@@ -430,10 +436,12 @@
     $("#historyRows").addEventListener("click", async (event) => {
       const button = event.target.closest("[data-receipt]");
       if (!button) return;
+      const original=button.textContent;
       button.disabled = true;
+      button.textContent='Preparando comprobante…';
       try { await downloadReceipt(button.dataset.receipt); }
       catch (error) { $("#publicStatus").textContent = error.message; }
-      finally { button.disabled = false; }
+      finally { button.disabled = false; button.textContent=original; }
     });
     $("#adminLogin").addEventListener("submit", signIn);
     $("#adminFilters").addEventListener("submit", loadAdmin);
