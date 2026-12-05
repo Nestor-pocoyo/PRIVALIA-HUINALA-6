@@ -41,7 +41,6 @@ footer{background:rgba(250,242,251,.45);border-color:rgba(255,255,255,.7)}
 @keyframes panel-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 .home-option:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 20%,rgba(255,255,255,.5) 50%,transparent 80%);transform:translateX(-130%);transition:transform .3s ease}
 .home-option:active:after,.home-option.is-choosing:after{transform:translateX(130%)}
-.month-chip.annual{background:#faeab4;color:#725009;border:1px solid #d6b34f}
 .month-chip strong span{font-family:system-ui,sans-serif;font-size:12px}
 .data-status.is-loading:before{content:"";display:inline-block;width:12px;height:12px;margin-right:7px;border:2px solid rgba(75,20,93,.22);border-top-color:#6a2174;border-radius:50%;vertical-align:-2px;animation:portal-spin .7s linear infinite}
 @keyframes portal-spin{to{transform:rotate(360deg)}}
