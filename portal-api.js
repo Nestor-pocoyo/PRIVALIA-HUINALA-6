@@ -244,19 +244,32 @@
     finally { button.disabled=false; }
   }
 
-  function renderCalendar(statuses, year) {
+  function renderCalendar(statuses, year, payments = []) {
     const current = `${new Date().getFullYear()}-${String(new Date().getMonth()+1).padStart(2,'0')}`;
-    const abbreviations = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
-    $("#adminCalendarMonths").innerHTML = abbreviations.map((name, index) => {
+    $("#adminCalendarMonths").innerHTML = months.slice(1).map((name, index) => {
       const period=`${year}-${String(index+1).padStart(2,'0')}`, raw=statuses?.[period] || "Sin dato";
       const covered=raw==="Pagado" || raw==="Anualidad", review=raw==="En revisión" || raw==="En conflicto";
       const type=covered?"paid":review?"review":raw==="Pendiente"?"pending":"unknown";
       const label=covered?(raw==="Anualidad"?"Anualidad":"Pagado"):review?"Revisar":raw==="Pendiente"?"Pendiente":period>current?"Futuro":"Sin dato";
       const mark=type==='paid'?'✓':type==='review'||type==='pending'?'!':'—';
-      return `<div class="month-chip ${type}" title="${escapeHtml(months[index+1])}: ${escapeHtml(raw)}"><strong>${name} <span aria-hidden="true">${mark}</span></strong><small>${label}</small></div>`;
+      const registered=payments.filter(p=>String(p.payment_date||'').slice(0,7)===period && p.status==='Aplicado').reduce((sum,p)=>sum+Number(p.amount||0),0);
+      return `<div class="month-chip ${type}" title="${escapeHtml(name)}: ${escapeHtml(raw)}"><strong>${escapeHtml(name)} ${escapeHtml(year)} <span aria-hidden="true">${mark}</span></strong><small>${label}</small>${registered>0?`<small>${escapeHtml(money(registered))} registrado</small>`:''}</div>`;
     }).join("");
-    $("#adminCalendarNote").textContent = statuses ? "Datos de la última publicación desde Tesorería." : "Aún no se ha publicado el estado mensual. Actualiza y publica desde Tesorería.";
+    $("#adminCalendarNote").textContent = statuses ? "Los importes corresponden a pagos aplicados en cada mes; pueden cubrir otro periodo o concepto." : "Aún no se ha publicado el estado mensual. Actualiza y publica desde Tesorería.";
     $("#adminCalendar").hidden=false;
+  }
+
+  function renderAgreement(agreement) {
+    const review=String(agreement.status||'').startsWith('Revisar');
+    const schedule=Array.isArray(agreement.schedule)?agreement.schedule:null;
+    const rows=schedule?.length ? `<div class="installment-grid">${schedule.map((item,index)=>{
+      const due=Number(item.amount),paid=Number(item.paid),valid=Number.isFinite(due)&&due>0&&Number.isFinite(paid)&&paid>=0;
+      const complete=valid&&paid>=due,partial=valid&&paid>0&&!complete;
+      const type=review||!valid?'review':complete?'paid':partial?'partial':'pending';
+      const label=review||!valid?'Por revisar':complete?'Pagado':partial?'Abono parcial':'Pendiente';
+      return `<div class="installment-card ${type}"><strong>Pago ${escapeHtml(item.number||index+1)}</strong><small>${item.due_date?escapeHtml(date(item.due_date)):'Sin fecha'}</small><small>${label}</small>${valid?`<small>${escapeHtml(money(paid))} de ${escapeHtml(money(due))}</small>`:''}</div>`;
+    }).join('')}</div>` : '<p class="muted">El calendario del convenio aún no está disponible. Actualiza Tesorería para publicarlo.</p>';
+    return `<article class="agreement-item"><strong>${escapeHtml(agreement.plan||'Convenio')}</strong><span>${escapeHtml(agreement.agreement_code||'Sin código')} · ${escapeHtml(agreement.status||'Sin estado')}</span><span>Pago ${escapeHtml(agreement.current_installment||0)} de ${escapeHtml(agreement.total_installments||0)}</span><span>Saldo: ${escapeHtml(money(agreement.balance))}${agreement.next_due_date?` · Próximo: ${escapeHtml(date(agreement.next_due_date))}`:''}</span>${review?'<p class="muted">Los importes requieren revisión antes de confirmar el estado de cada pago.</p>':''}${rows}</article>`;
   }
 
   function configureRegularization() {
@@ -405,7 +418,7 @@
       const [dwellings, payments, agreements] = await Promise.all([
         api(`rest/v1/dwellings?select=home_code,owner_name,payment_status,last_payment_date,agreement_status,monthly_status&home_code=eq.${encodedHome}&limit=1`),
         api(`rest/v1/payment_records?select=payment_date,concept,folio,amount,status&home_code=eq.${encodedHome}&payment_year=eq.${encodeURIComponent(year)}&order=payment_date.desc,folio.desc`),
-        api(`rest/v1/regularization_agreements?select=agreement_code,plan,current_installment,total_installments,balance,status,next_due_date&home_code=eq.${encodedHome}&order=updated_at.desc`)
+        api(`rest/v1/regularization_agreements?select=agreement_code,plan,current_installment,total_installments,balance,status,next_due_date,schedule&home_code=eq.${encodedHome}&order=updated_at.desc`)
       ]);
       const dwelling = dwellings[0];
       $("#adminHomeName").textContent = dwelling?.home_code || home;
@@ -414,10 +427,10 @@
       $("#adminLastPayment").textContent = dwelling?.last_payment_date ? `Último pago: ${date(dwelling.last_payment_date)}` : "Sin pago registrado";
       $("#adminAgreementStatus").textContent = dwelling?.agreement_status || (agreements.length ? "Con convenio" : "Sin convenio");
       $("#adminAgreementDetail").textContent = agreements.length ? `${agreements.length} convenio(s) registrado(s)` : "Sin convenio activo";
-      renderCalendar(dwelling?.monthly_status, year);
+      renderCalendar(dwelling?.monthly_status, year, payments);
       summary.hidden = false;
       paymentRows.innerHTML = payments.length ? payments.map((payment) => `<tr><td data-label="Fecha">${escapeHtml(date(payment.payment_date))}</td><td data-label="Concepto">${escapeHtml(payment.concept || "Pago")}</td><td data-label="Folio">${escapeHtml(payment.folio || "—")}</td><td data-label="Monto" class="amount">${escapeHtml(money(payment.amount))}</td><td data-label="Estatus">${escapeHtml(payment.status || "—")}</td></tr>`).join("") : '<tr><td colspan="5" class="table-message">No hay pagos de ese año.</td></tr>';
-      agreementRows.innerHTML = agreements.length ? agreements.map((agreement) => `<article class="agreement-item"><strong>${escapeHtml(agreement.plan || "Convenio")}</strong><span>${escapeHtml(agreement.agreement_code || "Sin código")} · ${escapeHtml(agreement.status || "Sin estado")}</span><span>Pago ${escapeHtml(agreement.current_installment || 0)} de ${escapeHtml(agreement.total_installments || 0)}</span><span>Saldo: ${escapeHtml(money(agreement.balance))}${agreement.next_due_date ? ` · Próximo: ${escapeHtml(date(agreement.next_due_date))}` : ""}</span></article>`).join("") : '<p class="muted">No hay convenios para esta vivienda.</p>';
+      agreementRows.innerHTML = agreements.length ? agreements.map(renderAgreement).join("") : '<p class="muted">No hay convenios para esta vivienda.</p>';
     } catch (error) {
       console.error(error);
       summary.hidden = true;
