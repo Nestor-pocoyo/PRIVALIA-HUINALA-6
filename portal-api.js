@@ -262,14 +262,19 @@
   function renderAgreement(agreement) {
     const review=String(agreement.status||'').startsWith('Revisar');
     const schedule=Array.isArray(agreement.schedule)?agreement.schedule:null;
+    const installmentValid=item=>Number.isFinite(Number(item.amount))&&Number(item.amount)>0&&item.paid!==null&&item.paid!==''&&Number.isFinite(Number(item.paid))&&Number(item.paid)>=0&&/^\d{4}-\d{2}-\d{2}$/.test(item.due_date||'');
+    const total=Number(agreement.total_installments);
+    const countable=schedule?.length>0&&Number.isInteger(total)&&total===schedule.length&&schedule.every(installmentValid);
+    const completed=countable?schedule.filter(item=>Number(item.paid)>=Number(item.amount)).length:0;
+    const progress=countable?`${completed}/${total} pagos completos${review?' · Por revisar':''}`:'Avance de pagos no disponible';
     const rows=schedule?.length ? `<div class="installment-grid">${schedule.map((item,index)=>{
-      const due=Number(item.amount),paid=Number(item.paid),valid=Number.isFinite(due)&&due>0&&Number.isFinite(paid)&&paid>=0&&/^\d{4}-\d{2}-\d{2}$/.test(item.due_date||'');
+      const due=Number(item.amount),paid=Number(item.paid),valid=installmentValid(item);
       const complete=valid&&paid>=due,partial=valid&&paid>0&&!complete;
       const type=review||!valid?'review':complete?'paid':partial?'partial':'pending';
       const label=review||!valid?'Por revisar':complete?'Pagado':partial?'Abono parcial':'Pendiente';
       return `<div class="installment-card ${type}"><strong>Pago ${escapeHtml(item.number||index+1)}</strong><small>${item.due_date?escapeHtml(date(item.due_date)):'Sin fecha'}</small><small>${label}</small>${valid?`<small>${escapeHtml(money(paid))} de ${escapeHtml(money(due))}</small>`:''}</div>`;
     }).join('')}</div>` : '<p class="muted">El calendario del convenio aún no está disponible. Actualiza Tesorería para publicarlo.</p>';
-    return `<article class="agreement-item"><strong>${escapeHtml(agreement.plan||'Convenio')}</strong><span>${escapeHtml(agreement.agreement_code||'Sin código')} · ${escapeHtml(agreement.status||'Sin estado')}</span><span>Pago ${escapeHtml(agreement.current_installment||0)} de ${escapeHtml(agreement.total_installments||0)}</span><span>Saldo: ${escapeHtml(money(agreement.balance))}${agreement.next_due_date?` · Próximo: ${escapeHtml(date(agreement.next_due_date))}`:''}</span>${review?'<p class="muted">Los importes requieren revisión antes de confirmar el estado de cada pago.</p>':''}${rows}</article>`;
+    return `<article class="agreement-item"><strong>${escapeHtml(agreement.plan||'Convenio')}</strong><span>${escapeHtml(agreement.agreement_code||'Sin código')} · ${escapeHtml(agreement.status||'Sin estado')}</span><span><strong>${escapeHtml(progress)}</strong></span><span>Saldo: ${escapeHtml(money(agreement.balance))}${agreement.next_due_date?` · Próximo: ${escapeHtml(date(agreement.next_due_date))}`:''}</span>${review?'<p class="muted">Los importes requieren revisión antes de confirmar el estado de cada pago.</p>':''}${rows}</article>`;
   }
 
   function configureRegularization() {
@@ -557,3 +562,4 @@
 
   initialize();
 })();
+
