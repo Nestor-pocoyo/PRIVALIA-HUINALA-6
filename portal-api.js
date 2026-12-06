@@ -263,7 +263,7 @@
     const review=String(agreement.status||'').startsWith('Revisar');
     const schedule=Array.isArray(agreement.schedule)?agreement.schedule:null;
     const rows=schedule?.length ? `<div class="installment-grid">${schedule.map((item,index)=>{
-      const due=Number(item.amount),paid=Number(item.paid),valid=Number.isFinite(due)&&due>0&&Number.isFinite(paid)&&paid>=0;
+      const due=Number(item.amount),paid=Number(item.paid),valid=Number.isFinite(due)&&due>0&&Number.isFinite(paid)&&paid>=0&&/^\d{4}-\d{2}-\d{2}$/.test(item.due_date||'');
       const complete=valid&&paid>=due,partial=valid&&paid>0&&!complete;
       const type=review||!valid?'review':complete?'paid':partial?'partial':'pending';
       const label=review||!valid?'Por revisar':complete?'Pagado':partial?'Abono parcial':'Pendiente';
