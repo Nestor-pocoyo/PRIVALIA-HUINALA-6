@@ -40,5 +40,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - name: Validate integration script before starting containers
+        run: |
+          node --check mobile/tests/local-auth-integration.mjs
+          bash -n mobile/tests/run-local-auth.sh
       - name: Real isolated Auth and PostgREST integration
         run: bash mobile/tests/run-local-auth.sh
