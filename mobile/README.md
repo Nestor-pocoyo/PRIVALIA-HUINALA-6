@@ -1,14 +1,17 @@
-# Sector VI — aplicación móvil
-Prototipo funcional 0.2.0, aislado del portal web en la raíz. No se modifica el INDEX principal ni se empaquetan los archivos del portal administrativo.
+# Sector 6 — aplicación móvil
+Prototipo 0.3.0 basado en el diseño V3.2 del propietario; aislado del portal web en la raíz. No se modifica el INDEX principal ni se empaquetan sus archivos administrativos.
 
-## Demostración
-Seleccionar calle y vivienda DEMO. Navegación de inicio, estado mensual, regularización de 1 a 12 pagos, comprobantes de ejemplo, anualidad, solicitudes y perfil. Todo dato financiero mostrado es ficticio; las tarifas son referencias acordadas. La anualidad se muestra provisionalmente durante diciembre y enero. Las solicitudes no se envían ni se almacenan. El acceso por vivienda no es autenticación. No hay pagos ni PDF oficiales. La interfaz es provisional y no reemplaza el logotipo oficial.
+## Diseño y demostración
+Bienvenida, acceso por calle/domicilio ficticio DEMO, verificación explícitamente provisional, inicio, estado de vivienda, pagos, regularización de ejemplo 1:5, anualidad, comprobantes con filtros y detalle, solicitudes, perfil, avisos, apariencia y privacidad. Barra inferior de cinco destinos. Temas claro/oscuro/sistema. El único ajuste persistente es la preferencia visual. Los datos ilustrativos no son registros de Tesorería; no se procesan pagos ni solicitudes reales ni se generan PDF oficiales. Los importes de referencia son $340 mensual y $3,500 anual; la disponibilidad provisional se limita a diciembre/enero y la ventana de referencia es 15 dic.–15 ene. La elegibilidad real está pendiente.
+
+## Identidad
+El PNG oficial debe incorporarse sin alteraciones a web/assets/logotipo_oficial_original.png (ver web/assets/README.md). Mientras falte, la interfaz presenta un texto provisional. La adaptación gráfica no crea un logotipo nuevo. El icono nativo original de tienda está pendiente de empaquetar.
 
 ## Desarrollo
-Capacitor 8 y Node 22 o superior. Ejecutar npm install, npm run check (sintaxis y pruebas unitarias), npm run android:prepare, y desde android/ ./gradlew assembleDebug. Para iOS, macOS con Xcode compatible y npm run ios:prepare. GitHub Actions genera APK debug y aplicación de simulador. Las carpetas nativas se regeneran; antes de personalizarlas deben versionarse. El identificador mx.privaliahuinala.sector6 es provisional. Falta fijar el archivo de bloqueo de dependencias y probar en dispositivos.
+Capacitor 8, Node 22 o superior. npm install; npm run check; npm run android:prepare; desde android/ ./gradlew assembleDebug. Para iOS, macOS con Xcode compatible y npm run ios:prepare. GitHub Actions produce APK debug y aplicación de simulador, pruebas SQL en PostgreSQL temporal y capturas/pruebas de navegador. Los proyectos nativos se regeneran; deben versionarse antes de personalizar recursos. Identificador mx.privaliahuinala.sector6 provisional; falta fijar el lockfile y las versiones nativas de distribución. La adaptación visual debe revisarse en dispositivos físicos.
 
 ## Privacidad y alcance
-No hay datos reales, credenciales, conexión a servicios ni almacenamiento de sesiones. No copiar archivos de Tesorería ni claves privadas al repositorio público. La integración futura exige autenticación, autorización por vivienda en servidor, almacenamiento privado, validación de pagos, auditoría y pruebas. La CSP impide conexiones de red en esta demostración.
+No hay datos reales, credenciales ni conexión a servicios. La CSP bloquea conexiones externas. El acceso por vivienda no es autenticación. No almacenar archivos de Tesorería ni claves privadas en este repositorio público. La integración exige autenticación, autorización por vivienda en servidor, almacenamiento privado, validación financiera, auditoría y pruebas; ver backend/README.md.
 
 ## Distribución
-APK debug para pruebas internas, AAB firmado para Google Play y compilación firmada con cuenta Apple Developer para TestFlight/App Store. No se realiza publicación automática a producción.
+APK debug para pruebas; AAB firmado para Google Play y compilación firmada para TestFlight/App Store. No se realiza publicación automática a producción.
