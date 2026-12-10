@@ -9,6 +9,7 @@ import {createResidentGateway} from '../backend/resident-gateway.mjs';
 import {createPortalPublicationReader} from '../backend/portal-publication-reader.mjs';
 import {createResidentHttpHandler} from '../backend/resident-http.mjs';
 import {createResidentSession} from '../web/resident-session.mjs';
+import {privateResidentView} from '../web/resident-private-view.mjs';
 const config=JSON.parse(readFileSync(process.argv[2],'utf8'));
 const origin=new URL(config.API_URL);
 const authOrigin=new URL(config.AUTH_URL??config.API_URL),restOrigin=new URL(config.REST_URL??config.API_URL);
@@ -113,6 +114,11 @@ try{
  assert.deepEqual((await sb.signIn(v.email,pw)).homes.map(h=>h.id),[B]);
  assert.equal((await sa.selectHome(A)).publication.payments[0].amount_cents,8000);
  assert.equal((await sb.selectHome(B)).publication.payments[0].amount_cents,34000);
+ const viewA=privateResidentView(sa.state(),2026),viewB=privateResidentView(sb.state(),2026);
+ assert.equal(viewA.home.id,A);assert.equal(viewB.home.id,B);
+ assert.equal(viewA.payments[0].amount,'$80.00');assert.equal(viewB.payments[0].amount,'$340.00');
+ assert.equal(viewA.balance,null);assert.equal(viewB.balance,null);
+ assert.match(viewA.payments[0].receipt,/pendiente de validación/);
  const accessA=authA.getToken();
  const opts={headers:{Authorization:'Bearer '+accessA}};
  assert.equal((await request('/v1/resident/homes/'+B+'/publication',opts)).status,404);
@@ -124,6 +130,7 @@ try{
  assert.equal((await request('/v1/resident/homes/'+A+'/publication',opts)).status,404);
  await assert.rejects(sa.selectHome(A),{message:'HOME_UNAVAILABLE'});
  assert.equal(sa.state().publication,null);
+ assert.deepEqual(privateResidentView(sa.state(),2026).payments,[]);
  await sa.signOut();assert.equal(sa.state().status,'signed_out');
  assert.equal(sa.state().publication,null);
  await sb.signOut();
