@@ -77,8 +77,8 @@ assert.ok(ready,'Authenticated REST readiness HTTP '+lastStatus+' code '+lastCod
 console.log('PASS: real authenticated REST and own-home RLS');
 const logoutProbe=await auth('logout?scope=local',{},publicKey,readinessToken);
 assert.ok(logoutProbe.ok,'Local probe logout HTTP '+logoutProbe.status);
-const gateway=createResidentGateway({projectUrl:'https://local-ci.supabase.co',publishableKey:publicKey,fetchImpl:(url,opts)=>{
- const target=new URL(url);assert.equal(target.origin,'https://local-ci.supabase.co');
+const gateway=createResidentGateway({projectUrl:'https://localci.supabase.co',publishableKey:publicKey,fetchImpl:(url,opts)=>{
+ const target=new URL(url);assert.equal(target.origin,'https://localci.supabase.co');
  if(target.pathname.startsWith('/auth/v1/'))return fetch(authBase+target.pathname.slice('/auth/v1/'.length)+target.search,opts);
  if(target.pathname.startsWith('/rest/v1/'))return fetch(restBase+target.pathname.slice('/rest/v1/'.length)+target.search,opts);
  throw Error('INVALID_LOCAL_ROUTE');
