@@ -6,15 +6,37 @@
 <meta name="theme-color" content="#51256f">
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Sector VI · Desarrollo</title>
+<title>Sector VI · Demostración</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <main>
-<header><p class="eyebrow">PRIVALIA HUINALÁ</p><h1>Sector VI</h1><p>Versión de desarrollo · 0.1.0</p></header>
-<section aria-labelledby="test-title"><h2 id="test-title">Prueba técnica</h2><p>Esta versión verifica que la aplicación puede iniciar y navegar en un dispositivo. No está conectada a Tesorería.</p><button id="test-button" type="button">Verificar interfaz</button><p id="test-result" role="status"></p></section>
-<footer>Entorno de prueba. Sin datos de residentes.</footer>
+<header class="masthead"><div><p class="eyebrow">PRIVALIA HUINALÁ</p><strong>Sector VI</strong></div><button id="logout" type="button" class="quiet" hidden>Salir</button></header>
+<p class="demo" role="status">Demostración · Sin conexión a Tesorería</p>
+<section data-screen="access" aria-labelledby="access-title">
+<h1 id="access-title" tabindex="-1">Acceso de prueba</h1><p>Selecciona una calle y la vivienda ficticia DEMO. No se solicita ninguna credencial real.</p>
+<form id="access-form"><label for="street">Calle</label><select id="street" required><option value="">Seleccionar calle</option></select><label for="house">Número de vivienda</label><select id="house" required disabled><option value="">Seleccionar vivienda</option></select><button type="submit">Explorar demostración</button></form>
+<p class="muted">El acceso por domicilio no constituye autenticación. La versión oficial requerirá una cuenta verificada.</p>
+</section>
+<section data-screen="home" hidden aria-labelledby="home-title">
+<h1 id="home-title" tabindex="-1">Mi vivienda</h1><p id="address-home" class="muted"></p>
+<div class="summary"><p>Saldo de ejemplo</p><strong id="balance"></strong><small>Datos simulados, no exigibles</small></div>
+<h2>Servicios</h2><div class="service-list">
+<button data-go="status">Estado de vivienda<span>›</span></button>
+<button data-go="regularization">Regularización<span>›</span></button>
+<button data-go="receipts">Comprobantes<span>›</span></button>
+<button data-go="annual" id="annual-link">Anualidad<span>›</span></button>
+<button data-go="requests">Mis solicitudes<span>›</span></button>
+</div></section>
+<section data-screen="status" hidden aria-labelledby="status-title"><button data-go="home" class="back">‹ Inicio</button><h1 id="status-title" tabindex="-1">Estado de vivienda</h1><p>Ejercicio de demostración. Mensualidad de referencia: $340.</p><ul id="month-list" class="entries"></ul></section>
+<section data-screen="regularization" hidden aria-labelledby="regularization-title"><button data-go="home" class="back">‹ Inicio</button><h1 id="regularization-title" tabindex="-1">Regularización</h1><p>Selecciona la duración de un plan de ejemplo, de 1 a 12 pagos. Los importes y las condiciones reales deberán validarse en Tesorería.</p><label for="plan">Número de pagos</label><select id="plan"></select><ol id="installments" class="entries"></ol></section>
+<section data-screen="receipts" hidden aria-labelledby="receipts-title"><button data-go="home" class="back">‹ Inicio</button><h1 id="receipts-title" tabindex="-1">Comprobantes</h1><p>Vista de historial de ejemplo. No se emiten ni descargan recibos ficticios como si fueran documentos oficiales.</p><ul id="receipt-list" class="entries"></ul><p class="muted">Descarga disponible únicamente después de la integración segura con Tesorería.</p></section>
+<section data-screen="annual" hidden aria-labelledby="annual-title"><button data-go="home" class="back">‹ Inicio</button><h1 id="annual-title" tabindex="-1">Anualidad</h1><div class="summary"><p>Tarifa acordada de referencia</p><strong id="annual-price"></strong><small>Sin cobro en esta versión</small></div><p id="annual-season"></p><p>La elegibilidad definitiva deberá comprobarse en el servidor.</p></section>
+<section data-screen="requests" hidden aria-labelledby="requests-title"><button data-go="home" class="back">‹ Inicio</button><h1 id="requests-title" tabindex="-1">Mis solicitudes</h1><p>Consulta de aclaraciones, comprobantes o accesos.</p><label for="request-kind">Tipo de solicitud</label><select id="request-kind"><option>Aclaración de pago</option><option>Comprobante</option><option>Tarjeta de acceso</option><option>Otro</option></select><button id="request-preview" type="button">Ver solicitud de ejemplo</button><p id="request-result" role="status"></p><p class="muted">No se envían ni almacenan solicitudes reales.</p></section>
+<section data-screen="profile" hidden aria-labelledby="profile-title"><button data-go="home" class="back">‹ Inicio</button><h1 id="profile-title" tabindex="-1">Perfil</h1><p id="address-profile"></p><p>Sesión de demostración temporal. Sin cuenta, contraseña ni almacenamiento de información personal.</p><button id="close-profile" type="button">Salir de la demostración</button></section>
+<nav id="navigation" aria-label="Navegación principal" hidden><button data-go="home">Inicio</button><button data-go="receipts">Comprobantes</button><button data-go="profile">Perfil</button></nav>
+<footer>Prototipo funcional · v0.2.0</footer>
 </main>
-<script src="app.js" defer></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>
