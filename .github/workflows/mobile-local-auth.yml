@@ -56,8 +56,38 @@ jobs:
               raise SystemExit('Unexpected local API schema defaults')
           p.write_text(s.replace(old,'"schemas": ["public", "graphql_public", "sector6"]',1))
           PY
-          ./supabase-bin start > "$TMP_STACK/start.log" 2>&1 || { echo "Local stack startup failed"; exit 1; }
-          ./supabase-bin status -o json > "$TMP_STACK/local.json"
+          # Keep only DB, Kong, Auth, PostgREST and local mail. No optional service can block Auth.
+          EXCLUDED="realtime,storage-api,imgproxy,edge-runtime,postgres-meta,studio,logflare,vector,supavisor"
+          ./supabase-bin start --help > /dev/null
+          docker info --format 'Docker ready: {{.ServerVersion}}'
+          if ! ./supabase-bin start --exclude "$EXCLUDED" > "$TMP_STACK/start.log" 2>&1; then
+            echo "Local minimal stack startup failed; sanitized diagnostics:"
+            python - <<'PY'
+          import re
+          from pathlib import Path
+          # Print only an allowlisted diagnostic classification, never full CLI output or keys.
+          lines=Path("start.log").read_text(errors="replace").splitlines()
+          known=("postgres","gotrue","kong","postgrest","mailpit","realtime","storage","vector","logflare","studio")
+          for kind,pattern in [
+              ("image download",r"pull.*(?:fail|error|denied)|manifest unknown|toomanyrequests"),
+              ("health check",r"unhealthy|health.check|timed out|timeout"),
+              ("port conflict",r"address already in use|port is already allocated"),
+              ("disk or memory",r"no space left|out of memory|oomkilled"),
+              ("database",r"database.*(?:fail|error)|migration.*(?:fail|error)"),
+              ("configuration",r"invalid config|failed to load config|invalid configuration"),
+              ("network",r"connection refused|network.*(?:fail|error)|i/o timeout"),
+          ]:
+              hits=[line for line in lines if re.search(pattern,line,re.I)]
+              if hits:
+                  services=sorted({name for name in known if any(name in line.lower() for line in hits)})
+                  print(kind+": "+str(len(hits))+" matching lines; services: "+(", ".join(services) or "not identified"))
+          print("Diagnostic lines captured:",len(lines))
+          PY
+            docker ps -a --format '{{.Names}} {{.Status}}' | grep '^supabase_' || true
+            df -h / | tail -1
+            exit 1
+          fi
+          ./supabase-bin status --exclude "$EXCLUDED" -o json > "$TMP_STACK/local.json"
           test -s "$TMP_STACK/local.json"
           DB_URL="$(node -e 'const c=require(process.argv[1]); const u=new URL(c.DB_URL);if(u.hostname!=="127.0.0.1"||u.port!=="54322")process.exit(1);process.stdout.write(c.DB_URL)' "$TMP_STACK/local.json")"
           for SQL in 001_resident_schema.sql 002_import_batches.sql 003_initial_import_v2.sql local-auth-fixture.sql portal-bridge-lab.sql; do
