@@ -1,0 +1,14 @@
+/* Identidad provisional: sustituir tras aprobación del diseño. */
+:root{color-scheme:light dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f5f5f7;color:#251b32;font-size:16px;--accent:#51256f;--surface:#fff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh}
+main{max-width:520px;margin:auto;padding:calc(32px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:24px;min-height:100dvh}
+header p,footer{color:inherit;opacity:.75}
+h1{font-size:2rem;margin:4px 0}h2{font-size:1.2rem;margin:0}
+p{line-height:1.5}.eyebrow{font-size:.75rem;letter-spacing:.12em;font-weight:650}
+section{padding:24px;background:var(--surface);border:1px solid #8883;border-radius:16px}
+button{background:var(--accent);color:#fff;border:0;border-radius:12px;min-height:48px;padding:12px 18px;font:inherit;font-weight:600;width:100%;cursor:pointer}
+button:focus-visible{outline:3px solid #aa80d2;outline-offset:3px}
+footer{margin-top:auto;font-size:.875rem}
+#test-result:empty{display:none}
+@media(prefers-color-scheme:dark){:root{background:#21192b;color:#f5f2f7;--surface:#30243d;--accent:#69418a}}
