@@ -11,6 +11,13 @@ import {createResidentHttpHandler} from '../backend/resident-http.mjs';
 import {createResidentSession} from '../web/resident-session.mjs';
 const config=JSON.parse(readFileSync(process.argv[2],'utf8'));
 const origin=new URL(config.API_URL);
+const authOrigin=new URL(config.AUTH_URL??config.API_URL),restOrigin=new URL(config.REST_URL??config.API_URL);
+const directMode=config.DIRECT_LOCAL_SERVICES===true;
+assert.equal(authOrigin.origin,'http://127.0.0.1:54321');
+assert.equal(restOrigin.origin,directMode?'http://127.0.0.1:54323':'http://127.0.0.1:54321');
+assert.equal(authOrigin.href,authOrigin.origin+'/');assert.equal(restOrigin.href,restOrigin.origin+'/');
+const authBase=authOrigin.origin+(directMode?'/':'/auth/v1/');
+const restBase=restOrigin.origin+(directMode?'/':'/rest/v1/');
 const dbUrl=new URL(config.DB_URL);
 assert.equal(origin.origin,'http://127.0.0.1:54321');
 assert.equal(dbUrl.hostname,'127.0.0.1');assert.equal(dbUrl.port,'54322');
@@ -23,7 +30,7 @@ function psql(sql){
  return execFileSync('psql',[dbUrl.href,'-X','-qAt','-v','ON_ERROR_STOP=1'],{input:sql,encoding:'utf8',timeout:20000,stdio:['pipe','pipe','pipe']}).trim();
 }
 async function auth(path,body,key=publicKey,bearer){
- const res=await fetch(origin.origin+'/auth/v1/'+path,{method:'POST',headers:{apikey:key,...(bearer?{Authorization:'Bearer '+bearer}:{}),'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)});
+ const res=await fetch(authBase+path,{method:'POST',headers:{apikey:key,...(bearer?{Authorization:'Bearer '+bearer}:{}),'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)});
  return res;
 }
 const pw=randomBytes(24).toString('base64url')+'Aa1!';
@@ -54,7 +61,7 @@ let ready=false,lastStatus=0,lastCode='';
 const deadline=Date.now()+60000;
 do {
  try{
-  const res=await fetch(origin.origin+'/rest/v1/homes?select=id',{headers:{apikey:publicKey,Authorization:'Bearer '+readinessToken,'Accept-Profile':'sector6'},redirect:'error',signal:AbortSignal.timeout(3000)});
+  const res=await fetch(restBase+'homes?select=id',{headers:{apikey:publicKey,Authorization:'Bearer '+readinessToken,'Accept-Profile':'sector6'},redirect:'error',signal:AbortSignal.timeout(3000)});
   lastStatus=res.status;
   if(res.ok){
    const rows=await res.json();
@@ -72,7 +79,9 @@ const logoutProbe=await auth('logout?scope=local',{},publicKey,readinessToken);
 assert.ok(logoutProbe.ok,'Local probe logout HTTP '+logoutProbe.status);
 const gateway=createResidentGateway({projectUrl:'https://local-ci.supabase.co',publishableKey:publicKey,fetchImpl:(url,opts)=>{
  const target=new URL(url);assert.equal(target.origin,'https://local-ci.supabase.co');
- return fetch(origin.origin+target.pathname+target.search,opts);
+ if(target.pathname.startsWith('/auth/v1/'))return fetch(authBase+target.pathname.slice('/auth/v1/'.length)+target.search,opts);
+ if(target.pathname.startsWith('/rest/v1/'))return fetch(restBase+target.pathname.slice('/rest/v1/'.length)+target.search,opts);
+ throw Error('INVALID_LOCAL_ROUTE');
 }});
 const readPublication=createPortalPublicationReader({gateway,db:{async query(sql,args){
  assert.equal(sql,'select sector6_internal.read_portal_publication($1::uuid,$2::uuid) as publication');
@@ -108,7 +117,7 @@ try{
  const opts={headers:{Authorization:'Bearer '+accessA}};
  assert.equal((await request('/v1/resident/homes/'+B+'/publication',opts)).status,404);
  assert.equal((await request('/v1/resident/homes/'+A+'/publication',{headers:{Authorization:'Bearer '+authB.getToken()}})).status,404);
- const direct=await fetch(origin.origin+'/rest/v1/homes?select=id&id=eq.'+B,{headers:{apikey:publicKey,Authorization:'Bearer '+accessA,'Accept-Profile':'sector6'}});
+ const direct=await fetch(restBase+'homes?select=id&id=eq.'+B,{headers:{apikey:publicKey,Authorization:'Bearer '+accessA,'Accept-Profile':'sector6'}});
  assert.ok(direct.ok,'PostgREST response '+direct.status);assert.deepEqual(await direct.json(),[]);
  assert.equal((await request('/v1/resident/homes',{headers:{Authorization:'Bearer '+accessA.slice(0,-8)+'invalidx'}})).status,401);
  psql(`update sector6.memberships set active=false where user_id='${u.id}';`);

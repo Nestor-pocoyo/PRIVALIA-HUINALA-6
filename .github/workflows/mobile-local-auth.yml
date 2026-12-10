@@ -4,6 +4,9 @@ on:
   push:
     branches: [sector6-app-dev]
     paths:
+      - 'mobile/backend/001_resident_schema.sql'
+      - 'mobile/backend/002_import_batches.sql'
+      - 'mobile/backend/003_initial_import_v2.sql'
       - 'mobile/backend/local-auth-fixture.sql'
       - 'mobile/backend/portal-bridge-lab.sql'
       - 'mobile/backend/portal-publication-reader.mjs'
@@ -11,6 +14,7 @@ on:
       - 'mobile/backend/resident-http.mjs'
       - 'mobile/web/resident-session.mjs'
       - 'mobile/tests/local-auth-integration.mjs'
+      - 'mobile/tests/run-local-auth.sh'
       - '.github/workflows/mobile-local-auth.yml'
 permissions:
   contents: read
@@ -29,93 +33,5 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Start isolated local Supabase and verify real Auth
-        shell: bash
-        run: |
-          set -euo pipefail
-          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD
-          CLI_VERSION=3.6.0
-          TMP_STACK="$(mktemp -d)"
-          trap 'cd "$TMP_STACK"; if [ -x ./supabase-bin ]; then ./supabase-bin stop --no-backup >/dev/null 2>&1 || true; fi; rm -rf "$TMP_STACK"' EXIT
-          ROOT="$GITHUB_WORKSPACE"
-          cd "$TMP_STACK"
-          RELEASE="https://github.com/supabase/cli/releases/download/v$CLI_VERSION"
-          ASSET="supabase_${CLI_VERSION}_linux_amd64.tar.gz"
-          curl -fsSL "$RELEASE/$ASSET" -o "$ASSET"
-          curl -fsSL "$RELEASE/checksums.txt" -o checksums.txt
-          grep -E " [*]?$ASSET$" checksums.txt | sha256sum -c -
-          tar -xzf "$ASSET" supabase
-          mv supabase supabase-bin
-          ./supabase-bin init
-          python - <<'PY'
-          from pathlib import Path
-          p=Path('supabase/config.jsonc')
-          s=p.read_text()
-          old='"schemas": ["public", "graphql_public"]'
-          if old not in s:
-              raise SystemExit('Unexpected local API schema defaults')
-          p.write_text(s.replace(old,'"schemas": ["public", "graphql_public", "sector6"]',1))
-          PY
-          # Initialize all application schemas before PostgREST starts. Use only local synthetic SQL.
-          mkdir -p supabase/migrations
-          n=0
-          for SQL in 001_resident_schema.sql 002_import_batches.sql 003_initial_import_v2.sql local-auth-fixture.sql portal-bridge-lab.sql; do
-            n=$((n+1))
-            printf -v stamp '202601010000%02d' "$n"
-            cp "$ROOT/mobile/backend/$SQL" "supabase/migrations/${stamp}_lab.sql"
-          done
-          # Keep only DB, Kong, Auth, PostgREST and local mail. No optional service can block Auth.
-          EXCLUDED="realtime,storage-api,imgproxy,edge-runtime,postgres-meta,studio,logflare,vector,supavisor"
-          ./supabase-bin start --help > /dev/null
-          docker info --format 'Docker ready: {{.ServerVersion}}'
-          if ! ./supabase-bin start --exclude "$EXCLUDED" --ignore-health-check > "$TMP_STACK/start.log" 2>&1; then
-            echo "Local minimal stack startup failed; sanitized diagnostics:"
-            python - <<'PY'
-          import re
-          from pathlib import Path
-          # Print only an allowlisted diagnostic classification, never full CLI output or keys.
-          lines=Path("start.log").read_text(errors="replace").splitlines()
-          known=("postgres","gotrue","kong","postgrest","mailpit","realtime","storage","vector","logflare","studio")
-          for kind,pattern in [
-              ("image download",r"pull.*(?:fail|error|denied)|manifest unknown|toomanyrequests"),
-              ("health check",r"unhealthy|health.check|timed out|timeout"),
-              ("port conflict",r"address already in use|port is already allocated"),
-              ("disk or memory",r"no space left|out of memory|oomkilled"),
-              ("database",r"database.*(?:fail|error)|migration.*(?:fail|error)"),
-              ("configuration",r"invalid config|failed to load config|invalid configuration"),
-              ("network",r"connection refused|network.*(?:fail|error)|i/o timeout"),
-          ]:
-              hits=[line for line in lines if re.search(pattern,line,re.I)]
-              if hits:
-                  services=sorted({name for name in known if any(name in line.lower() for line in hits)})
-                  print(kind+": "+str(len(hits))+" matching lines; services: "+(", ".join(services) or "not identified"))
-          print("Diagnostic lines captured:",len(lines))
-          PY
-            docker ps -a --format '{{.Names}} {{.Status}}' | grep '^supabase_' || true
-            df -h / | tail -1
-            exit 1
-          fi
-          ./supabase-bin status --exclude "$EXCLUDED" --ignore-health-check -o json > "$TMP_STACK/local.json"
-          test -s "$TMP_STACK/local.json"
-          # The CLI health timeout must not tear down the diagnostic stack. Independently
-          # REQUIRE real network and SQL readiness; never treat --ignore-health-check as success.
-          node --input-type=module - "$TMP_STACK/local.json" <<'JS'
-          import {readFileSync} from 'node:fs';
-          import {execFileSync} from 'node:child_process';
-          const c=JSON.parse(readFileSync(process.argv[2],'utf8'));
-          const api=new URL(c.API_URL),db=new URL(c.DB_URL);
-          if(api.origin!=='http://127.0.0.1:54321'||db.hostname!=='127.0.0.1'||db.port!=='54322'||typeof c.PUBLISHABLE_KEY!=='string')throw Error('INVALID_LOCAL_CONFIGURATION');
-          const deadline=Date.now()+120000;
-          let dbOk=false,authOk=false;
-          do {
-            try{dbOk=execFileSync('psql',[db.href,'-X','-qAt','-c','select 1'],{timeout:3000,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()==='1'}catch{dbOk=false}
-            try{authOk=(await fetch(api.origin+'/auth/v1/health',{headers:{apikey:c.PUBLISHABLE_KEY},signal:AbortSignal.timeout(3000),redirect:'error'})).ok}catch{authOk=false}
-            if(dbOk&&authOk)break;
-            await new Promise(r=>setTimeout(r,2000));
-          }while(Date.now()<deadline);
-          console.log('Independent readiness: DB='+dbOk+' Auth='+authOk);
-          if(!dbOk||!authOk)process.exit(1);
-          JS
-          # Do not reapply migrations: local start applied them before API initialization.
-          # The integration test requires authenticated REST responses and RLS, not OpenAPI root.
-          node "$ROOT/mobile/tests/local-auth-integration.mjs" "$TMP_STACK/local.json"
+      - name: Real isolated Auth and PostgREST integration
+        run: bash mobile/tests/run-local-auth.sh
