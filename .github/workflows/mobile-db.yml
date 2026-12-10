@@ -1,0 +1,49 @@
+name: Sector VI - database isolation
+on:
+  push:
+    branches: [sector6-app-dev]
+    paths:
+      - 'mobile/backend/**'
+      - '.github/workflows/mobile-db.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mobile-db-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  isolation:
+    if: github.ref == 'refs/heads/sector6-app-dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ephemeral-ci-only
+          POSTGRES_DB: sector6_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sector6_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate schema and household isolation
+        shell: bash
+        env:
+          PGPASSWORD: ephemeral-ci-only
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGDATABASE: sector6_test
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/bootstrap.sql
+          psql -X -v ON_ERROR_STOP=1 -f mobile/backend/001_resident_schema.sql
+          psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/isolation.sql
