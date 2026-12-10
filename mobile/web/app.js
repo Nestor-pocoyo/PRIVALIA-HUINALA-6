@@ -1,66 +1,124 @@
-import {STREETS,demoAddress,routeFor,demoMonths,outstanding,money,ANNUAL_CENTS,annualVisible,planOptions} from './model.mjs';
-const $=id=>document.getElementById(id);
-let address=null;
-const months=demoMonths();
-const season=annualVisible(new Date().getMonth()+1);
-function option(label,value=label){const el=document.createElement('option');el.value=value;el.textContent=label;return el;}
-function entry(label,value,paid=false){const li=document.createElement('li');const left=document.createElement('span');const right=document.createElement('span');left.textContent=label;right.textContent=value;if(paid)right.className='paid';li.append(left,right);return li;}
-function go(route,replace=false){
-  const next='#'+route;
-  if(location.hash===next){render();return;}
-  if(replace){history.replaceState(null,'',next);render();}else location.hash=next;
+import {STREETS,MONTHS,MONTHLY_CENTS,ANNUAL_CENTS,money,demoAddress,annualVisible} from './model.mjs';
+const app=document.getElementById('app');
+const icons={
+ home:'<path d="M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z"/>',
+ building:'<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h1m4 0h1M9 11h1m4 0h1M9 15h1m4 0h1m-4 6v-3h2v3"/>',
+ wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-5 5h5m-5 3h1"/>',
+ receipt:'<path d="M6 3h9l4 4v14H6zM15 3v5h4M9 12h7m-7 4h7"/>',
+ user:'<circle cx="12" cy="7.5" r="3.5"/><path d="M5 21v-3a7 7 0 0 1 14 0v3"/>',
+ bell:'<path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zm5 3a2 2 0 0 0 4 0"/>',
+ calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 14h2m4 0h2m-8 4h2"/>',
+ layers:'<path d="m12 3 9 5-9 5-9-5zm-9 9 9 5 9-5m-18 4 9 5 9-5"/>',
+ chat:'<path d="M20 11.5a8 8 0 0 1-8 8H5l1.8-3A8 8 0 1 1 20 11.5z"/><path d="M9 11h6"/>',
+ check:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+ pin:'<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z"/><circle cx="12" cy="10" r="2.5"/>',
+ arrow:'<path d="m9 5 7 7-7 7"/>',
+ back:'<path d="m15 5-7 7 7 7"/>',
+ shield:'<path d="m12 3 8 3v6c0 4-3 7-8 10-5-3-8-6-8-10V6z"/><path d="m8 12 3 3 5-6"/>',
+ moon:'<path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11z"/>',
+ logout:'<path d="M10 4H4v16h6m4-13 5 5-5 5m-6-5h11"/>',
+ payment:'<path d="m17 7-10 10m0-8v8h8"/>',
+ card:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18m-14 5h4"/>',
+ lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'
+};
+const icon=(name,extra='')=>'<svg class="icon '+extra+'" viewBox="0 0 24 24" aria-hidden="true">'+(icons[name]||icons.arrow)+'</svg>';
+const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=money;
+const annualSeason=annualVisible(Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/Monterrey',month:'numeric'}).format(new Date())));
+const year=2026;
+const monthlyTotal=MONTHLY_CENTS*12;
+const savings=monthlyTotal-ANNUAL_CENTS;
+const regularBalance=MONTHLY_CENTS*4;
+const receipts=[
+ {id:'demo-dec',title:'Diciembre 2026',type:'Mensualidad',detail:'Diciembre 2026',amount:MONTHLY_CENTS},
+ {id:'demo-nov',title:'Noviembre 2026',type:'Mensualidad',detail:'Noviembre 2026',amount:MONTHLY_CENTS},
+ {id:'demo-reg',title:'Regularización',type:'Regularización',detail:'Noviembre 2026',amount:MONTHLY_CENTS},
+ ...MONTHS.slice(1,10).reverse().map((m,i)=>({id:'demo-month-'+i,title:m+' 2026',type:'Mensualidad',detail:m+' 2026',amount:MONTHLY_CENTS}))
+];
+const publicRoutes=['welcome','access','verify'];
+const privateRoutes=['home','status','payments','regularization','annual','receipts','requests','profile','notifications','appearance','privacy','receipt-detail','request-new'];
+let address=null,selected=null,filter='Todos',selectedReceipt=null,requestKind='Aclaración de pago',requestPreview=false;
+let theme='system';
+try{const saved=localStorage.getItem('sector6-theme');if(['system','light','dark'].includes(saved))theme=saved;}catch{}
+function applyTheme(){if(theme==='system')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=theme;}
+applyTheme();
+const label=()=>address?esc(address.street)+' · Vivienda DEMO · Sector VI':selected?esc(selected.street)+' · Vivienda DEMO':'Vivienda DEMO';
+const routeButton=(route,content,cls='primary')=>'<button class="'+cls+'" type="button" data-go="'+route+'">'+content+'</button>';
+const actionButton=(action,content,cls='primary',value='')=>'<button class="'+cls+'" type="button" data-action="'+action+'" data-value="'+esc(value)+'">'+content+'</button>';
+const glyph=name=>'<span class="glyph">'+icon(name)+'</span>';
+const addr=()=>'<p class="address">'+icon('pin')+label()+'</p>';
+const heading=(title,description='',showAddress=false)=>'<div class="heading"><h1 tabindex="-1">'+esc(title)+'</h1>'+(description?'<p class="muted">'+esc(description)+'</p>':'')+(showAddress?addr():'')+'</div>';
+const top=(back='')=>'<header class="top">'+(back?'<button class="back" data-go="'+back+'" aria-label="Volver">'+icon('back')+'</button>':'<div><strong>Sector 6</strong><small>Privalia Huinalá</small></div>')+'<button class="icon-button" data-go="notifications" aria-label="Notificaciones">'+icon('bell')+'</button></header>';
+const demo='<p class="demo-tag" role="status">Demostración · Datos ilustrativos · Sin conexión a Tesorería</p>';
+const note=text=>'<p class="note">'+esc(text)+'</p>';
+const row=(symbol,title,subtitle,amount='',route='',action='',value='')=>{
+ const inside=glyph(symbol)+'<span class="row-main"><strong>'+esc(title)+'</strong>'+(subtitle?'<small>'+esc(subtitle)+'</small>':'')+'</span>'+(amount?'<span class="row-end">'+esc(amount)+'</span>':'')+((route||action)?icon('arrow','chevron'):'');
+ return route||action?'<button type="button" class="row" '+(route?'data-go="'+route+'"':'data-action="'+action+'" data-value="'+esc(value)+'"')+'>'+inside+'</button>':'<li>'+inside+'</li>';
+};
+const list=(items,asList=false)=>'<'+(asList?'ul':'div')+' class="list">'+items.join('')+'</'+(asList?'ul':'div')+'>';
+const logo=(small=false)=>'<div class="logo-frame'+(small?' small':'')+'"><img src="assets/logotipo_oficial_original.png" alt="Privalia Huinalá" class="official-logo" hidden><span class="logo-fallback">Privalia Huinalá<br>Logo oficial pendiente</span></div>';
+const nav=(route)=>{
+ const active=({regularization:'payments',annual:'payments','receipt-detail':'receipts',requests:'profile','request-new':'profile',appearance:'profile',privacy:'profile',notifications:'profile'})[route]||route;
+ return '<nav class="nav" aria-label="Navegación principal">'+[['home','home','Inicio'],['status','building','Vivienda'],['payments','wallet','Pagos'],['receipts','receipt','Recibos'],['profile','user','Perfil']].map(([r,i,t])=>'<button type="button" data-go="'+r+'" '+(active===r?'aria-current="page"':'')+'><span class="nav-icon">'+icon(i)+'</span><span>'+t+'</span></button>').join('')+'</nav>';
+};
+const page=(route,content,back='')=>'<main class="content">'+top(back)+content+demo+'</main>'+nav(route);
+function welcome(){return '<main class="onboarding"><div class="welcome-center">'+logo()+'<h1 tabindex="-1">Sector 6</h1><p>Tu comunidad, en un solo lugar.</p></div><div class="welcome-bottom">'+routeButton('access','Comenzar')+'<small>Administración residencial</small></div></main>';}
+function access(){return '<main class="onboarding">'+logo(true)+heading('Tu vivienda','Selecciona tu domicilio para continuar.')+'<form id="access-form"><div class="field"><label for="street">Calle</label><select id="street" required><option value="">Seleccionar calle</option>'+STREETS.map(s=>'<option'+(selected?.street===s?' selected':'')+'>'+esc(s)+'</option>').join('')+'</select></div><div class="field"><label for="house">Número de domicilio</label><select id="house" required '+(!selected?'disabled':'')+'><option value="">Seleccionar vivienda</option>'+(selected?'<option value="DEMO" selected>DEMO</option>':'')+'</select></div><button type="submit" class="primary">Continuar</button></form>'+note('Acceso de demostración. En producción se verificará tu identidad.')+routeButton('privacy','Aviso de privacidad','text-button')+'<div class="bottom-note">'+routeButton('welcome','Volver','secondary')+'</div></main>';}
+function verify(){return '<main class="onboarding verification">'+icon('shield')+heading('Verifica tu acceso','Protegemos la información de tu vivienda.')+list([row('home',label(),'Vivienda de demostración')],true)+note('Servicio de autenticación pendiente de conexión.')+actionButton('enter-demo','Entrar a la demostración')+routeButton('access','Cambiar domicilio','secondary')+'</main>';}
+function home(){
+ const shortcuts=[['regularization','layers','Regularización'],['annual','calendar','Anualidad'],['receipts','receipt','Comprobantes'],['requests','chat','Solicitudes']];
+ return page('home',heading('Mi vivienda','',true)+'<div class="hero"><small>Saldo de mensualidades</small><strong class="amount">'+fmt(0)+'</strong><span class="paid">'+icon('check')+' Mensualidades al corriente</span><div class="split"><div><small>Saldo de regularización</small><strong>'+fmt(regularBalance)+'</strong></div>'+routeButton('regularization',icon('arrow'),'')+'</div></div><div class="actions">'+shortcuts.filter(([r])=>r!=='annual'||annualSeason).map(([r,i,t])=>routeButton(r,glyph(i)+'<span>'+t+'</span>','')).join('')+'</div>'+
+ (annualSeason?list([row('calendar','Anualidad 2027','Periodo de referencia: 15 dic. – 15 ene.',fmt(ANNUAL_CENTS),'annual')]):'')+
+ '<div class="section-title"><h2>Últimos movimientos</h2>'+routeButton('receipts','Ver todos','text-button')+'</div>'+list(receipts.slice(0,3).map(x=>row('payment',x.type,x.detail,fmt(x.amount),'','receipt',x.id))));
 }
+function status(){return page('status',heading('Estado de vivienda','',true)+'<div class="card"><small>Saldo de mensualidades</small><div class="amount">'+fmt(0)+'</div><p class="paid">✓ Al corriente</p></div><div class="two-col"><div class="card"><small>Cuotas cubiertas</small><strong>11 de 11</strong><p class="paid">Confirmadas</p></div><div class="card"><small>Regularización</small><strong>'+fmt(regularBalance)+'</strong>'+routeButton('regularization','Ver plan','text-button')+'</div></div><div class="section-title"><h2>Historial mensual</h2><small>'+year+'</small></div><div class="month-grid">'+MONTHS.map((m,i)=>'<div class="month"><strong>'+m.slice(0,3)+'</strong><span class="'+(i?'paid':'muted')+'">'+icon(i?'check':'calendar')+'</span><small>'+(i?'Pagado':'No aplica')+'</small></div>').join('')+'</div>');}
+function payments(){return page('payments',heading('Mis pagos','Consulta tus cuotas y compromisos.')+list([row('calendar','Mensualidades','Saldo: '+fmt(0),'','status'),row('layers','Regularización','1 de 5 pagos confirmados','','regularization'),...(annualSeason?[row('calendar','Anualidad 2027','Cuota anual: '+fmt(ANNUAL_CENTS),'','annual')]:[])])+'<h2>Información de pago</h2>'+note('Tesorería validará cada movimiento antes de confirmarlo.')+actionButton('instructions','Consultar instrucciones','secondary')+'<p id="instructions" class="inline-status" role="status"></p>');}
+function regularization(){return page('regularization',heading('Regularización','Seguimiento de tu convenio',true)+'<div class="card"><small>Saldo por regularizar</small><div class="amount">'+fmt(regularBalance)+'</div><div class="kv"><small>1 de 5 pagos confirmados</small><strong>20%</strong></div><div class="progress" role="progressbar" aria-label="Pagos confirmados" aria-valuenow="20" aria-valuemin="0" aria-valuemax="100"><span></span></div></div><div class="section-title"><h2>Parcialidades</h2><small>Plan 1:5</small></div>'+list(Array.from({length:5},(_,i)=>row(i===0?'check':'clock','Pago '+(i+1)+' de 5',i===0?'Confirmado · 15 nov. 2026':'Pendiente',fmt(MONTHLY_CENTS),'',i===0?'receipt':'',i===0?'demo-reg':'')))+note('Plan ilustrativo. Los importes reales, pagos adelantados y condiciones se validarán en Tesorería.'),'payments');}
+function annual(){return page('annual',heading('Anualidad','Ejercicio de referencia 2027')+'<div class="hero"><small>Cuota anual</small><strong class="amount">'+fmt(ANNUAL_CENTS)+'</strong><small>Periodo de referencia: 15 dic. – 15 ene.</small></div><h2>Beneficio anual</h2><div class="card"><div class="kv"><span>12 mensualidades de '+fmt(MONTHLY_CENTS)+'</span><strong>'+fmt(monthlyTotal)+'</strong></div><div class="kv"><strong>Ahorro estimado</strong><strong class="paid">'+fmt(savings)+'</strong></div><small>'+((savings/monthlyTotal)*100).toFixed(2)+'% de descuento si la cuota mensual no cambia.</small></div>'+note('La disponibilidad y elegibilidad deberán confirmarse con Tesorería.')+actionButton('conditions','Consultar condiciones')+'<p id="conditions" class="inline-status" role="status"></p>','payments');}
+function receiptPage(){const filtered=receipts.filter(x=>filter==='Todos'||x.type===filter);return page('receipts',heading('Comprobantes','Documentos de tu vivienda.')+'<div class="field"><label for="receipt-year" class="sr-only">Ejercicio</label><select id="receipt-year"><option>2026</option></select></div><div class="tabs" role="group" aria-label="Filtrar comprobantes">'+['Todos','Mensualidad','Regularización'].map(f=>'<button type="button" data-action="filter" data-value="'+f+'" aria-pressed="'+(f===filter)+'">'+f+'</button>').join('')+'</div>'+list(filtered.map(x=>row('receipt',x.title,x.type===x.title?x.detail:x.type,fmt(x.amount),'','receipt',x.id)))+note('Los PDF oficiales estarán disponibles después de la integración segura. No se generan comprobantes ficticios.'));}
+function receiptDetail(){const r=receipts.find(x=>x.id===selectedReceipt);return page('receipt-detail',heading('Detalle del movimiento','Comprobante de demostración')+(r?'<div class="card"><div class="kv"><span>Concepto</span><strong>'+esc(r.type)+'</strong></div><div class="kv"><span>Periodo</span><strong>'+esc(r.detail)+'</strong></div><div class="kv"><span>Importe de ejemplo</span><strong>'+fmt(r.amount)+'</strong></div></div>':'')+note('Documento no disponible. No es un comprobante oficial. El PDF se habilitará al conectar Tesorería.'),'receipts');}
+function requests(){return page('requests',heading('Mis solicitudes','Seguimiento de trámites residenciales.')+routeButton('request-new','+ Nueva solicitud')+'<h2>Actividad</h2>'+list([row('chat','Aclaración de pago','SOL-DEMO-001','En revisión'),row('receipt','Constancia de no adeudo','SOL-DEMO-002','Resuelta')],true)+note('Actividad ficticia. Las solicitudes no se envían a administración.'),'profile');}
+function newRequest(){return page('request-new',heading('Nueva solicitud','Selecciona el tipo de trámite.')+'<div class="field"><label for="request-kind">Tipo de solicitud</label><select id="request-kind">'+['Aclaración de pago','Comprobante','Constancia de no adeudo','Tarjeta de acceso','Otro'].map(k=>'<option'+(requestKind===k?' selected':'')+'>'+esc(k)+'</option>').join('')+'</select></div>'+actionButton('preview-request','Ver solicitud de ejemplo')+(requestPreview?note('Ejemplo: '+requestKind+'. No se ha enviado ninguna solicitud.'):'')+note('No ingreses datos personales ni información bancaria.'),'requests');}
+function profile(){return page('profile',heading('Mi perfil','Preferencias y configuración.')+list([row('user','Residente',label())],true)+'<h2>Administración</h2>'+list([row('chat','Mis solicitudes','Seguimiento de trámites','','requests'),row('bell','Notificaciones','Centro de avisos','','notifications'),row('moon','Apariencia',theme==='system'?'Sistema':theme==='light'?'Modo claro':'Modo oscuro','','appearance'),row('shield','Privacidad y seguridad','Protección de datos','','privacy'),row('home','Cambiar vivienda','Seleccionar domicilio','','','change-home'),row('logout','Cerrar sesión','Salir de la demostración','','','logout')]));}
+function notifications(){return page('notifications',heading('Notificaciones','Centro de avisos')+note('No hay avisos reales. Las notificaciones push se habilitarán cuando exista un servicio autorizado.'),'profile');}
+function appearance(){return page('appearance',heading('Apariencia','Selecciona cómo se verá la aplicación.')+'<div class="tabs theme-group" role="group" aria-label="Tema">'+[['system','Sistema'],['light','Claro'],['dark','Oscuro']].map(([v,t])=>'<button data-action="theme" data-value="'+v+'" aria-pressed="'+(theme===v)+'">'+t+'</button>').join('')+'</div>','profile');}
+function privacy(){const content=heading('Privacidad y seguridad','Información de la demostración')+note('Esta versión no solicita credenciales ni almacena datos financieros. La selección de vivienda no verifica la identidad. El aviso de privacidad oficial y la autenticación están pendientes.');return address?page('privacy',content,'profile'):'<main class="onboarding">'+content+routeButton('access','Volver','secondary')+'</main>';}
+const screens={welcome,access,verify,home,status,payments,regularization,annual,receipts:receiptPage,'receipt-detail':receiptDetail,requests,'request-new':newRequest,profile,notifications,appearance,privacy};
+function normalize(route){if(!address){if(route==='privacy')return route;if(route==='verify'&&selected)return route;return route==='access'?'access':'welcome';}if(route==='annual'&&!annualSeason)return 'home';if(route==='receipt-detail'&&!selectedReceipt)return 'receipts';return privateRoutes.includes(route)?route:'home';}
+function go(route,replace=false){const r=normalize(route);if(replace){history.replaceState(null,'','#'+r);render();}else if(location.hash==='#'+r){render();}else location.hash=r;}
 function render(){
-  let route=routeFor(location.hash,address);
-  if(route==='annual'&&!season){go('home',true);return;}
-  if(location.hash!=='#'+route)history.replaceState(null,'','#'+route);
-  for(const view of document.querySelectorAll('[data-screen]'))view.hidden=view.dataset.screen!==route;
-  $('navigation').hidden=!address;
-  $('logout').hidden=!address;
-  for(const button of $('navigation').querySelectorAll('button')){
-    if(button.dataset.go===route)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
-  }
-  if(address){
-    const label=address.street+' · Vivienda DEMO';
-    $('address-home').textContent=label;
-    $('address-profile').textContent=label;
-  }
-  const heading=document.querySelector('section:not([hidden]) h1');
-  if(heading)heading.focus({preventScroll:true});
-  window.scrollTo(0,0);
+ const route=normalize(location.hash.slice(1));if(location.hash!=='#'+route)history.replaceState(null,'','#'+route);
+ app.innerHTML=screens[route]();
+ for(const img of app.querySelectorAll('.official-logo')){
+   const show=()=>{if(!img.naturalWidth)return;img.hidden=false;img.nextElementSibling.hidden=true;};
+   img.addEventListener('load',show,{once:true});if(img.complete)show();
+ }
+ const h=app.querySelector('h1');if(h)h.focus({preventScroll:true});window.scrollTo(0,0);
 }
-function closeDemo(){
-  address=null;
-  $('access-form').reset();
-  $('house').replaceChildren(option('Seleccionar vivienda',''));
-  $('house').disabled=true;
-  $('request-result').textContent='';
-  go('access',true);
-}
-for(const street of STREETS)$('street').append(option(street));
-$('street').addEventListener('change',()=>{
-  $('house').replaceChildren(option('Seleccionar vivienda',''));
-  $('house').disabled=!STREETS.includes($('street').value);
-  if(!$('house').disabled)$('house').append(option('DEMO · Ejemplo','DEMO'));
+app.addEventListener('click',event=>{
+ const b=event.target.closest('button');if(!b||!app.contains(b))return;
+ if(b.dataset.go){if(b.dataset.go==='request-new')requestPreview=false;go(b.dataset.go);return;}
+ const a=b.dataset.action,v=b.dataset.value;
+ if(a==='enter-demo'&&selected){address=selected;go('home',true);}
+ if(a==='logout'||a==='change-home'){address=null;selected=null;selectedReceipt=null;filter='Todos';requestKind='Aclaración de pago';requestPreview=false;go(a==='logout'?'welcome':'access',true);}
+ if(a==='receipt'&&receipts.some(x=>x.id===v)){selectedReceipt=v;go('receipt-detail');}
+ if(a==='filter'&&['Todos','Mensualidad','Regularización'].includes(v)){filter=v;render();}
+ if(a==='theme'&&['system','light','dark'].includes(v)){theme=v;try{localStorage.setItem('sector6-theme',v);}catch{}applyTheme();render();}
+ if(a==='preview-request'){requestPreview=true;render();}
+ if(a==='instructions')document.getElementById('instructions').textContent='Consulta las instrucciones oficiales de Tesorería. No se muestran cuentas bancarias ni se procesan pagos en esta versión.';
+ if(a==='conditions')document.getElementById('conditions').textContent='Precio de referencia: '+fmt(ANNUAL_CENTS)+'. Disponibilidad y elegibilidad pendientes de validación.';
 });
-$('access-form').addEventListener('submit',event=>{
-  event.preventDefault();
-  const selected=demoAddress($('street').value,$('house').value);
-  if(!selected)return;
-  address=selected;go('home',true);
+app.addEventListener('change',event=>{
+ if(event.target.id==='street'){
+   const house=document.getElementById('house'),valid=STREETS.includes(event.target.value);
+   house.replaceChildren(new Option('Seleccionar vivienda',''));house.disabled=!valid;if(valid)house.append(new Option('DEMO · Ejemplo','DEMO'));
+ }
+ if(event.target.id==='request-kind'){requestKind=event.target.value;requestPreview=false;}
 });
-for(const button of document.querySelectorAll('[data-go]'))button.addEventListener('click',()=>go(button.dataset.go));
-$('logout').addEventListener('click',closeDemo);
-$('close-profile').addEventListener('click',closeDemo);
-$('balance').textContent=money(outstanding(months));
-$('month-list').replaceChildren(...months.map(row=>entry(row.month,row.status+' · '+money(row.paidCents),row.status==='Pagado')));
-$('receipt-list').replaceChildren(...months.filter(row=>row.status==='Pagado').reverse().map(row=>entry(row.month+' · Mensualidad',money(row.paidCents))));
-$('annual-link').hidden=!season;
-$('annual-price').textContent=money(ANNUAL_CENTS);
-$('annual-season').textContent='Ventana provisional de diciembre y enero. No se habilitan pagos reales.';
-for(const n of planOptions())$('plan').append(option(n+' '+(n===1?'pago':'pagos'),String(n)));
-function updatePlan(){const n=Number($('plan').value);$('installments').replaceChildren(...Array.from({length:n},(_,i)=>entry('Pago '+(i+1)+' de '+n,'Por determinar')));}
-$('plan').addEventListener('change',updatePlan);updatePlan();
-$('request-preview').addEventListener('click',()=>{$('request-result').textContent='Ejemplo: '+$('request-kind').value+'. No se ha enviado ninguna solicitud.';});
-window.addEventListener('hashchange',render);
-render();
+app.addEventListener('submit',event=>{
+ if(event.target.id!=='access-form')return;event.preventDefault();
+ selected=demoAddress(document.getElementById('street').value,document.getElementById('house').value);
+ if(selected)go('verify');
+});
+window.addEventListener('hashchange',render);render();
