@@ -51,3 +51,4 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/void-payment-v2.sql
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/correct-payment-v2.sql
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/resident-read-model.sql
+          psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/resident-details.sql

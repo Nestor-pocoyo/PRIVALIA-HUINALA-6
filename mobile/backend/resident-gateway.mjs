@@ -24,6 +24,36 @@ function balance(row,homeId){
  if(out.data_status==='no_records'&&FIELDS.some(k=>out[k]!==0))error('INVALID_BALANCE');
  return out;
 }
+const civilDate=v=>{
+ if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||v.startsWith('0000'))return false;
+ const d=new Date(v+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;
+};
+const int=v=>Number.isSafeInteger(v)&&v>=0;
+const monthlyStates=new Set(['review','historical','mixed','paid','partial_mixed','partial_payment','partial_historical','unpaid']);
+function monthlyRow(r,id){
+ if(!r||r.home_id!==id||!validId(r.charge_id)||!monthlyStates.has(r.coverage_status)||
+  !(civilDate(r.period)&&r.period.endsWith('-01')||r.period===null&&r.coverage_status==='review')||
+  ![r.amount_cents,r.applied_cents,r.historical_coverage_cents].every(int)||r.amount_cents===0||
+  !Number.isSafeInteger(r.outstanding_cents)||r.amount_cents-r.applied_cents-r.historical_coverage_cents!==r.outstanding_cents)error('INVALID_MONTHLY_DETAIL');
+ const {amount_cents:a,applied_cents:p,historical_coverage_cents:h,outstanding_cents:o}=r;
+ const expected=o<0?'review':o===0?(p===0?'historical':h>0?'mixed':'paid'):p>0?(h>0?'partial_mixed':'partial_payment'):h>0?'partial_historical':'unpaid';
+ if(r.coverage_status!=='review'&&r.coverage_status!==expected)error('INVALID_MONTHLY_DETAIL');
+ return {home_id:id,charge_id:r.charge_id,period:r.period,amount_cents:a,applied_cents:p,historical_coverage_cents:h,outstanding_cents:o,coverage_status:r.coverage_status};
+}
+function paymentRow(r,id){
+ if(!r||r.home_id!==id||!validId(r.payment_id)||!civilDate(r.paid_on)||!['confirmed','void'].includes(r.status)||
+  !int(r.amount_cents)||r.amount_cents===0||!int(r.applied_cents)||!Number.isSafeInteger(r.unapplied_cents))error('INVALID_PAYMENT_DETAIL');
+ const expected=r.applied_cents>r.amount_cents||r.status==='void'&&r.applied_cents>0?'review':r.status==='void'?'void':r.applied_cents===0?'unapplied':r.applied_cents<r.amount_cents?'partially_applied':'fully_applied';
+ if(r.application_status!==expected||r.unapplied_cents!==(r.status==='confirmed'?r.amount_cents-r.applied_cents:0))error('INVALID_PAYMENT_DETAIL');
+ return {home_id:id,payment_id:r.payment_id,paid_on:r.paid_on,amount_cents:r.amount_cents,status:r.status,applied_cents:r.applied_cents,unapplied_cents:r.unapplied_cents,application_status:r.application_status};
+}
+function receiptRow(r,id){
+ if(!r||r.home_id!==id||!validId(r.receipt_id)||typeof r.folio!=='string'||!r.folio.trim()||r.folio.length>120||
+  !(r.issued_on===null||civilDate(r.issued_on))||
+  !(r.issued_at===null||typeof r.issued_at==='string'&&Number.isFinite(Date.parse(r.issued_at)))||
+  r.issued_on===null&&r.issued_at===null)error('INVALID_RECEIPT');
+ return {home_id:id,receipt_id:r.receipt_id,folio:r.folio,issued_on:r.issued_on,issued_at:r.issued_at};
+}
 export function createResidentGateway({projectUrl,publishableKey,fetchImpl=globalThis.fetch}={}){
  let origin;
  try{
@@ -48,7 +78,37 @@ export function createResidentGateway({projectUrl,publishableKey,fetchImpl=globa
   if(!u||!validId(u.id)||u.role!=='authenticated'||u.is_anonymous===true)error('ACCESS_DENIED');
   return {id:u.id};
  }
+ async function detailRows(token,homeId,view,columns,order,mapper,idKey,receiptId=null){
+  if(!validId(homeId)||receiptId!==null&&!validId(receiptId))error('INVALID_HOME');
+  await authenticate(token);
+  // Reject inaccessible or nonexistent homes instead of presenting an empty financial history.
+  const homes=await read('/rest/v1/homes?select=id&id=eq.'+homeId+'&limit=2',token,true);
+  if(!Array.isArray(homes)||homes.length!==1||homes[0]?.id!==homeId)error('HOME_UNAVAILABLE');
+  const rows=await read('/rest/v1/'+view+'?select='+columns+'&home_id=eq.'+homeId+(receiptId===null?'':'&receipt_id=eq.'+receiptId)+'&order='+order+'&limit=501',token,true);
+  if(!Array.isArray(rows)||rows.length>500)error('DETAIL_LIMIT_OR_INVALID');
+  const seen=new Set();
+  return rows.map(r=>{
+   const item=mapper(r,homeId);
+   if(seen.has(item[idKey])||receiptId!==null&&item[idKey]!==receiptId)error('INVALID_DETAIL');
+   seen.add(item[idKey]);return item;
+  });
+ }
  return Object.freeze({
+  async listMonthlyDetails(token,homeId){
+   return detailRows(token,homeId,'resident_monthly_detail','charge_id,home_id,period,amount_cents,applied_cents,historical_coverage_cents,outstanding_cents,coverage_status','period.asc,charge_id.asc',monthlyRow,'charge_id');
+  },
+  async listPaymentDetails(token,homeId){
+   return detailRows(token,homeId,'resident_payment_detail','payment_id,home_id,paid_on,amount_cents,status,applied_cents,unapplied_cents,application_status','paid_on.desc,payment_id.asc',paymentRow,'payment_id');
+  },
+  async listEligibleReceipts(token,homeId){
+   return detailRows(token,homeId,'resident_receipt_eligibility','receipt_id,home_id,folio,issued_at,issued_on','receipt_id.asc',receiptRow,'receipt_id');
+  },
+  async getEligibleReceipt(token,homeId,receiptId){
+   if(!validId(receiptId))error('INVALID_RECEIPT');
+   const rows=await detailRows(token,homeId,'resident_receipt_eligibility','receipt_id,home_id,folio,issued_at,issued_on','receipt_id.asc',receiptRow,'receipt_id',receiptId);
+   if(rows.length!==1)error('RECEIPT_UNAVAILABLE');
+   return rows[0];
+  },
   async listHomes(token){
    await authenticate(token);
    const rows=await read('/rest/v1/homes?select=id,street,house_number&order=id&limit=101',token,true);
