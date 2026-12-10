@@ -47,3 +47,4 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/bootstrap.sql
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/001_resident_schema.sql
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/isolation.sql
+          psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/initial-import-v2.sql
