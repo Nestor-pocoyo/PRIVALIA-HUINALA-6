@@ -70,3 +70,71 @@ end $$;
 reset role;
 rollback;
 select 'PASS: household isolation, inactive memberships, anonymous access, write denial and cross-home references' as result;
+
+-- Independent migration and synthetic regression tests for replay protection.
+\ir ../002_import_batches.sql
+begin;
+do $$
+begin
+  if sector6.register_import_batch('SYNTHETIC-001',1,repeat('a',64)) <> 'new' then
+    raise exception 'first batch rejected';
+  end if;
+  if sector6.register_import_batch('SYNTHETIC-001',1,repeat('a',64)) <> 'duplicate' then
+    raise exception 'identical replay accepted';
+  end if;
+  if sector6.register_import_batch('SYNTHETIC-002',1,repeat('a',64)) <> 'duplicate' then
+    raise exception 'same content under different ID accepted';
+  end if;
+  begin
+    perform sector6.register_import_batch('SYNTHETIC-001',1,repeat('b',64));
+    raise exception 'batch conflict not detected';
+  exception when unique_violation then
+    if sqlerrm <> 'BATCH_ID_CONFLICT' then raise; end if;
+  end;
+  begin
+    perform sector6.register_import_batch('SYNTHETIC-003',2,repeat('b',64));
+    raise exception 'unsupported version accepted';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform sector6.register_import_batch('SYNTHETIC-003',1,'invalid');
+    raise exception 'invalid digest accepted';
+  exception when invalid_parameter_value then null;
+  end;
+  if (select count(*) from sector6.import_batches)<>1 then
+    raise exception 'incorrect batch count';
+  end if;
+end $$;
+savepoint before_failure;
+select sector6.register_import_batch('SYNTHETIC-ROLLBACK',1,repeat('b',64));
+rollback to savepoint before_failure;
+do $$ begin
+  if exists(select 1 from sector6.import_batches where batch_id='SYNTHETIC-ROLLBACK') then
+    raise exception 'rollback did not remove registration';
+  end if;
+  if sector6.register_import_batch('SYNTHETIC-ROLLBACK',1,repeat('b',64))<>'new' then
+    raise exception 'rolled back registration cannot retry';
+  end if;
+end $$;
+set local role authenticated;
+do $$ begin
+  begin
+    perform sector6.register_import_batch('SYNTHETIC-DENIED',1,repeat('c',64));
+    raise exception 'resident can register batch';
+  exception when insufficient_privilege then null;end;
+  begin
+    perform 1 from sector6.import_batches;
+    raise exception 'resident can read batch';
+  exception when insufficient_privilege then null;end;
+end $$;
+reset role;
+set local role anon;
+do $$ begin
+  begin
+    perform sector6.register_import_batch('SYNTHETIC-DENIED',1,repeat('c',64));
+    raise exception 'anonymous batch registration allowed';
+  exception when insufficient_privilege then null;end;
+end $$;
+reset role;
+rollback;
+select 'PASS: persistent replay guard, digest duplicate, ID conflict, rollback, invalid input and denied resident/anonymous access' as result;
