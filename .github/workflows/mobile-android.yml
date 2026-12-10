@@ -3,7 +3,13 @@ on:
   push:
     branches: [sector6-app-dev]
     paths:
-      - 'mobile/**'
+      - 'mobile/web/**'
+      - '!mobile/web/**/*.md'
+      - 'mobile/package.json'
+      - 'mobile/package-lock.json'
+      - 'mobile/capacitor.config.*'
+      - 'mobile/android/**'
+      - 'mobile/resources/**'
       - '.github/workflows/mobile-android.yml'
   workflow_dispatch:
 permissions:

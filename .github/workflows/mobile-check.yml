@@ -1,0 +1,35 @@
+name: Sector VI - fast code checks
+on:
+  push:
+    branches: [sector6-app-dev]
+    paths:
+      - 'mobile/web/**'
+      - 'mobile/backend/**'
+      - 'mobile/tests/**'
+      - 'mobile/package.json'
+      - 'mobile/package-lock.json'
+      - '!mobile/**/*.md'
+      - '.github/workflows/mobile-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mobile-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    if: github.ref == 'refs/heads/sector6-app-dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af
+        with:
+          node-version: '22'
+      - name: Run dependency-free tests
+        run: npm run check

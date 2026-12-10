@@ -15,3 +15,6 @@ No hay datos reales, credenciales ni conexión a servicios. La CSP bloquea conex
 
 ## Distribución
 APK debug para pruebas; AAB firmado para Google Play y compilación firmada para TestFlight/App Store. No se realiza publicación automática a producción.
+
+## Ruta crítica y uso de recursos
+Consultar [plan de integración](backend/RUTA_75.md). Las pruebas rápidas de Node se ejecutan por separado sin instalar dependencias (los tests actuales usan módulos nativos); SQL se valida en PostgreSQL temporal. Las compilaciones nativas se reservan para cambios de código empaquetado, dependencias o configuración de plataforma; se pueden lanzar manualmente en sector6-app-dev para un hito. No se omiten las pruebas rápidas ni se declara una entrega sin evidencias del commit correspondiente. Si se agregan dependencias a los tests, actualizar el workflow de validación para instalarlas de forma reproducible.
