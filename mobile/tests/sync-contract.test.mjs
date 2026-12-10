@@ -8,59 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-function validateSnapshot(snapshot) {
-  const fail = code => { throw new Error(code); };
-  const shape = (obj, keys) => {
-    if (!obj || typeof obj !== 'object' || Array.isArray(obj) ||
-        Object.keys(obj).length !== keys.length ||
-        !keys.every(k => Object.hasOwn(obj, k))) fail('INVALID_FIELDS');
-  };
-  const ref = v => {
-    if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(v)) fail('INVALID_REF');
-  };
-  const amount = v => {
-    if (!Number.isSafeInteger(v) || v < 1 || v > 1000000000) fail('INVALID_CENTS');
-  };
-  const key = (...parts) => JSON.stringify(parts);
-  shape(snapshot, ['version','batch_id','charges','payments','allocations']);
-  if (snapshot.version !== 1) fail('INVALID_VERSION');
-  ref(snapshot.batch_id);
-  const charges = new Map(), payments = new Map(), seen = new Set();
-  for (const name of ['charges','payments','allocations']) {
-    if (!Array.isArray(snapshot[name]) || snapshot[name].length > 100000) fail('INVALID_COLLECTION');
-  }
-  for (const c of snapshot.charges) {
-    shape(c, ['home_ref','source_ref','amount_cents']);
-    ref(c.home_ref); ref(c.source_ref); amount(c.amount_cents);
-    const k = key(c.home_ref,c.source_ref);
-    if (charges.has(k)) fail('DUPLICATE_CHARGE');
-    charges.set(k,{remaining:c.amount_cents});
-  }
-  for (const p of snapshot.payments) {
-    shape(p,['home_ref','source_ref','amount_cents','status']);
-    ref(p.home_ref); ref(p.source_ref); amount(p.amount_cents);
-    if (!['confirmed','void'].includes(p.status)) fail('INVALID_STATUS');
-    const k = key(p.home_ref,p.source_ref);
-    if (payments.has(k)) fail('DUPLICATE_PAYMENT');
-    payments.set(k,{remaining:p.amount_cents,status:p.status});
-  }
-  for (const a of snapshot.allocations) {
-    shape(a,['home_ref','payment_ref','charge_ref','amount_cents']);
-    ref(a.home_ref); ref(a.payment_ref); ref(a.charge_ref); amount(a.amount_cents);
-    const k = key(a.home_ref,a.payment_ref,a.charge_ref);
-    if (seen.has(k)) fail('DUPLICATE_ALLOCATION');
-    seen.add(k);
-    const p = payments.get(key(a.home_ref,a.payment_ref));
-    const c = charges.get(key(a.home_ref,a.charge_ref));
-    if (!p || !c) fail('UNKNOWN_OR_CROSS_HOME_REF');
-    if (p.status !== 'confirmed') fail('VOID_PAYMENT_ALLOCATION');
-    if (a.amount_cents > p.remaining) fail('PAYMENT_OVERALLOCATED');
-    if (a.amount_cents > c.remaining) fail('CHARGE_OVERALLOCATED');
-    p.remaining -= a.amount_cents;
-    c.remaining -= a.amount_cents;
-  }
-  return true;
-}
+import {validateSnapshot,inspectSnapshot,inspectJson} from '../backend/sync-contract.mjs';
 
 function fixture() {
   return {
@@ -111,3 +59,38 @@ for (const [name, modify, expected] of cases) {
     assert.equal(JSON.stringify(snapshot), before, 'must not mutate input');
   });
 }
+
+test('dry-run totals reconcile in integer cents',()=>{
+  const report=inspectSnapshot(fixture());
+  assert.deepEqual(report.counts,{charges:3,payments:3,allocations:2});
+  assert.equal(report.charges_cents,30000);
+  assert.equal(report.confirmed_payments_cents,35000);
+  assert.equal(report.allocated_cents,10000);
+  assert.equal(report.unapplied_cents,25000);
+  assert.equal(report.outstanding_cents,20000);
+  assert.equal(report.void_payments_cents,0);
+  assert.match(report.digest,/^[a-f0-9]{64}$/);
+});
+test('digest stable across record order, field order and batch ID',()=>{
+  const s=fixture(),a=inspectSnapshot(s);
+  for(const k of ['charges','payments','allocations'])s[k]=s[k].reverse().map(row=>Object.fromEntries(Object.entries(row).reverse()));
+  s.batch_id='SYNTHETIC-002';
+  const b=inspectSnapshot(s);
+  assert.equal(a.digest,b.digest);
+  assert.notEqual(a.batch_id,b.batch_id);
+});
+test('digest changes with payment amount and status',()=>{
+  const s=fixture(),a=inspectSnapshot(s);
+  s.payments[1].amount_cents+=1;
+  assert.notEqual(inspectSnapshot(s).digest,a.digest);
+  s.payments[1].amount_cents-=1;s.payments[1].status='void';
+  const b=inspectSnapshot(s);
+  assert.notEqual(b.digest,a.digest);
+  assert.equal(b.void_payments_cents,10000);
+  assert.equal(b.confirmed_payments_cents,25000);
+});
+test('JSON dry-run rejects malformed or oversized input',()=>{
+  assert.deepEqual(inspectJson(JSON.stringify(fixture())),inspectSnapshot(fixture()));
+  assert.throws(()=>inspectJson('{'),{message:'INVALID_JSON'});
+  assert.throws(()=>inspectJson(' '.repeat(20*1024*1024+1)),{message:'INVALID_PAYLOAD_SIZE'});
+});
