@@ -36,7 +36,6 @@ const receipts=[
  {id:'demo-reg',title:'Regularización',type:'Regularización',detail:'Noviembre 2026',amount:MONTHLY_CENTS},
  ...MONTHS.slice(1,10).reverse().map((m,i)=>({id:'demo-month-'+i,title:m+' 2026',type:'Mensualidad',detail:m+' 2026',amount:MONTHLY_CENTS}))
 ];
-const publicRoutes=['welcome','access','verify'];
 const privateRoutes=['home','status','payments','regularization','annual','receipts','requests','profile','notifications','appearance','privacy','receipt-detail','request-new'];
 let address=null,selected=null,filter='Todos',selectedReceipt=null,requestKind='Aclaración de pago',requestPreview=false;
 let theme='system';
@@ -54,9 +53,9 @@ const demo='<p class="demo-tag" role="status">Demostración · Datos ilustrativo
 const note=text=>'<p class="note">'+esc(text)+'</p>';
 const row=(symbol,title,subtitle,amount='',route='',action='',value='')=>{
  const inside=glyph(symbol)+'<span class="row-main"><strong>'+esc(title)+'</strong>'+(subtitle?'<small>'+esc(subtitle)+'</small>':'')+'</span>'+(amount?'<span class="row-end">'+esc(amount)+'</span>':'')+((route||action)?icon('arrow','chevron'):'');
- return route||action?'<button type="button" class="row" '+(route?'data-go="'+route+'"':'data-action="'+action+'" data-value="'+esc(value)+'"')+'>'+inside+'</button>':'<li>'+inside+'</li>';
+ return route||action?'<button type="button" class="row" '+(route?'data-go="'+route+'"':'data-action="'+action+'" data-value="'+esc(value)+'"')+'>'+inside+'</button>':'<div class="row">'+inside+'</div>';
 };
-const list=(items,asList=false)=>'<'+(asList?'ul':'div')+' class="list">'+items.join('')+'</'+(asList?'ul':'div')+'>';
+const list=(items)=>'<ul class="list">'+items.map(item=>'<li>'+item+'</li>').join('')+'</ul>';
 const logo=(small=false)=>'<div class="logo-frame'+(small?' small':'')+'"><img src="assets/logotipo_oficial_original.png" alt="Privalia Huinalá" class="official-logo" hidden><span class="logo-fallback">Privalia Huinalá<br>Logo oficial pendiente</span></div>';
 const nav=(route)=>{
  const active=({regularization:'payments',annual:'payments','receipt-detail':'receipts',requests:'profile','request-new':'profile',appearance:'profile',privacy:'profile',notifications:'profile'})[route]||route;
