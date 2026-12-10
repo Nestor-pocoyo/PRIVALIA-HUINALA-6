@@ -42,6 +42,11 @@ try{
   await page.getByRole('navigation').getByRole('button',{name:'Vivienda',exact:true}).click();
   await shot('06-status','Estado de vivienda');
   assert.equal(await page.locator('.month').count(),12);
+  await page.locator('.month').filter({hasText:'Pago parcial'}).waitFor();
+  await page.locator('.month').filter({hasText:'Cobertura histórica'}).waitFor();
+  assert.equal(await page.locator('.month-detail').count(),12);
+  await page.getByText('No es ingreso actual',{exact:true}).waitFor();
+  assert.ok((await page.locator('.month-detail').nth(10).innerText()).includes('260.00'));
   await page.getByRole('navigation').getByRole('button',{name:'Pagos',exact:true}).click();
   await shot('07-payments','Mis pagos');
   await page.getByRole('button',{name:/Regularización.*1 de 5/}).click();
@@ -54,10 +59,12 @@ try{
   }
   await page.getByRole('navigation').getByRole('button',{name:'Recibos',exact:true}).click();
   await shot('10-receipts','Comprobantes');
+  assert.ok((await page.locator('.list').innerText()).includes('PDF no disponible'));
   await page.getByRole('button',{name:'Regularización',exact:true}).click();
   assert.equal(await page.locator('.list li').count(),1);
   await page.locator('.list button').first().click();
   await page.getByRole('heading',{name:'Detalle del movimiento'}).waitFor();
+  await page.getByText(/PDF no disponible. No es un comprobante oficial/).waitFor();
   await page.getByRole('navigation').getByRole('button',{name:'Perfil',exact:true}).click();
   await shot('12-profile','Mi perfil');
   await page.getByRole('button',{name:/Mis solicitudes/}).click();

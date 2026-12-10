@@ -13,3 +13,5 @@
 @media(min-width:650px){body{padding:20px}.app{border:1px solid var(--line);border-radius:26px;min-height:calc(100dvh - 40px);overflow:clip}.onboarding{min-height:calc(100dvh - 42px)}}
 
 .list li{display:block;padding:0}.hero .paid{display:flex;align-items:center;gap:5px}.hero .paid .icon{width:15px;height:15px}.logo-frame [hidden]{display:none!important}
+
+.monthly-details .month-detail+.month-detail{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.month-detail .kv{gap:8px}.month-detail .kv span{text-align:right;overflow-wrap:anywhere}.month small{overflow-wrap:anywhere;max-width:100%}.month-detail .kv small{min-width:0}.month-detail .kv strong{white-space:nowrap}
