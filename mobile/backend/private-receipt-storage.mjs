@@ -1,5 +1,6 @@
 // Server-only, isolated-environment adapters. No default configuration or credentials.
 // A trusted operator must provision a dedicated read-only DB role and Storage identity.
+import {createReceiptDownload} from './receipt-download.mjs';
 import {createReceiptAvailability} from './receipt-availability.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KEY=/^receipts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/;
@@ -78,4 +79,8 @@ export function createPrivateReceiptAdapters({projectUrl,publishableKey,bucket,m
 }
 export function createPrivateReceiptCheck({gateway,...config}={}){
  return createReceiptAvailability({gateway,...createPrivateReceiptAdapters(config)});
+}
+
+export function createPrivateReceiptDownload({gateway,...config}={}){
+ return createReceiptDownload({gateway,...createPrivateReceiptAdapters(config)});
 }

@@ -2,8 +2,9 @@
 // No listener or deployment by default. Accept only bearer tokens, never passwords or user IDs.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN=/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
-export function createResidentHttpHandler({gateway,readPublication,allowedOrigin}={}){
+export function createResidentHttpHandler({gateway,readPublication,downloadReceipt,allowedOrigin}={}){
  if(typeof gateway?.listHomes!=='function'||typeof readPublication!=='function')throw Error('INVALID_CONFIG');
+ if(downloadReceipt!==undefined&&typeof downloadReceipt!=='function')throw Error('INVALID_CONFIG');
  if(allowedOrigin!==undefined){
   let u;try{u=new URL(allowedOrigin)}catch{throw Error('INVALID_CONFIG')}
   if(u.origin!==allowedOrigin||u.protocol!=='https:')throw Error('INVALID_CONFIG');
@@ -18,8 +19,10 @@ export function createResidentHttpHandler({gateway,readPublication,allowedOrigin
   }
   const path=req.url||'';
   const match=path.match(/^\/v1\/resident\/homes\/([a-fA-F0-9-]{36})\/publication$/);
+  const receipt=path.match(/^\/v1\/resident\/homes\/([a-fA-F0-9-]{36})\/receipts\/([a-fA-F0-9-]{36})\/pdf$/);
+  const pdf=!!(downloadReceipt&&receipt&&UUID.test(receipt[1])&&UUID.test(receipt[2]));
   const homes=path==='/v1/resident/homes';
-  if(!homes&&(!match||!UUID.test(match[1]))){send(404,{error:'NOT_FOUND'});return}
+  if(!homes&&!pdf&&(!match||!UUID.test(match[1]))){send(404,{error:'NOT_FOUND'});return}
   if(req.method==='OPTIONS'&&origin===allowedOrigin&&allowedOrigin){
    headers['Access-Control-Allow-Methods']='GET, OPTIONS';headers['Access-Control-Allow-Headers']='Authorization';res.writeHead(204,headers);res.end();return;
   }
@@ -28,12 +31,19 @@ export function createResidentHttpHandler({gateway,readPublication,allowedOrigin
   const token=typeof authorization==='string'&&authorization.length<=8199?authorization.match(TOKEN)?.[1]:null;
   if(!token){send(401,{error:'AUTH_REQUIRED'});return}
   try{
+   if(pdf){
+    const bytes=await downloadReceipt(token,receipt[1],receipt[2]);
+    if(!Buffer.isBuffer(bytes)||bytes.length<5||bytes.length>20971520||bytes.subarray(0,5).toString('ascii')!=='%PDF-')throw Error('RECEIPT_UNAVAILABLE');
+    res.writeHead(200,{...headers,'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="comprobante.pdf"','Content-Length':String(bytes.length),'Content-Security-Policy':"default-src 'none'; sandbox",'Accept-Ranges':'none'});
+    res.end(bytes);return;
+   }
    const result=homes?{homes:await gateway.listHomes(token)}:await readPublication(token,match[1]);
    send(200,result);
   }catch(e){
    // Never forward provider error bodies, paths, SQL or tokens.
    const code=e?.message;
    if(code==='ACCESS_DENIED'||code==='AUTH_REQUIRED'){send(401,{error:'AUTH_REQUIRED'});return}
+   if(code==='RECEIPT_UNAVAILABLE'){send(404,{error:'RECEIPT_UNAVAILABLE'});return}
    if(code==='HOME_UNAVAILABLE'){send(404,{error:'HOME_UNAVAILABLE'});return}
    if(code==='PUBLICATION_LIMIT'){send(409,{error:'PUBLICATION_REQUIRES_REVIEW'});return}
    send(503,{error:'TEMPORARILY_UNAVAILABLE'});
