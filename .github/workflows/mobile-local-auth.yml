@@ -60,7 +60,7 @@ jobs:
           EXCLUDED="realtime,storage-api,imgproxy,edge-runtime,postgres-meta,studio,logflare,vector,supavisor"
           ./supabase-bin start --help > /dev/null
           docker info --format 'Docker ready: {{.ServerVersion}}'
-          if ! ./supabase-bin start --exclude "$EXCLUDED" > "$TMP_STACK/start.log" 2>&1; then
+          if ! ./supabase-bin start --exclude "$EXCLUDED" --ignore-health-check > "$TMP_STACK/start.log" 2>&1; then
             echo "Local minimal stack startup failed; sanitized diagnostics:"
             python - <<'PY'
           import re
@@ -87,8 +87,28 @@ jobs:
             df -h / | tail -1
             exit 1
           fi
-          ./supabase-bin status --exclude "$EXCLUDED" -o json > "$TMP_STACK/local.json"
+          ./supabase-bin status --exclude "$EXCLUDED" --ignore-health-check -o json > "$TMP_STACK/local.json"
           test -s "$TMP_STACK/local.json"
+          # The CLI health timeout must not tear down the diagnostic stack. Independently
+          # REQUIRE real network and SQL readiness; never treat --ignore-health-check as success.
+          node --input-type=module - "$TMP_STACK/local.json" <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const c=JSON.parse(readFileSync(process.argv[2],'utf8'));
+          const api=new URL(c.API_URL),db=new URL(c.DB_URL);
+          if(api.origin!=='http://127.0.0.1:54321'||db.hostname!=='127.0.0.1'||db.port!=='54322'||typeof c.PUBLISHABLE_KEY!=='string')throw Error('INVALID_LOCAL_CONFIGURATION');
+          const deadline=Date.now()+120000;
+          let dbOk=false,authOk=false,restOk=false;
+          do {
+            try{dbOk=execFileSync('psql',[db.href,'-X','-qAt','-c','select 1'],{timeout:3000,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()==='1'}catch{dbOk=false}
+            try{authOk=(await fetch(api.origin+'/auth/v1/health',{headers:{apikey:c.PUBLISHABLE_KEY},signal:AbortSignal.timeout(3000),redirect:'error'})).ok}catch{authOk=false}
+            try{restOk=(await fetch(api.origin+'/rest/v1/',{headers:{apikey:c.PUBLISHABLE_KEY},signal:AbortSignal.timeout(3000),redirect:'error'})).ok}catch{restOk=false}
+            if(dbOk&&authOk&&restOk)break;
+            await new Promise(r=>setTimeout(r,2000));
+          }while(Date.now()<deadline);
+          console.log('Independent readiness: DB='+dbOk+' Auth='+authOk+' REST='+restOk);
+          if(!dbOk||!authOk||!restOk)process.exit(1);
+          JS
           DB_URL="$(node -e 'const c=require(process.argv[1]); const u=new URL(c.DB_URL);if(u.hostname!=="127.0.0.1"||u.port!=="54322")process.exit(1);process.stdout.write(c.DB_URL)' "$TMP_STACK/local.json")"
           for SQL in 001_resident_schema.sql 002_import_batches.sql 003_initial_import_v2.sql local-auth-fixture.sql portal-bridge-lab.sql; do
             psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -f "$ROOT/mobile/backend/$SQL"
