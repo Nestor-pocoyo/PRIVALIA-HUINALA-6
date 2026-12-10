@@ -49,12 +49,12 @@ jobs:
           ./supabase-bin init
           python - <<'PY'
           from pathlib import Path
-          p=Path('supabase/config.toml')
+          p=Path('supabase/config.jsonc')
           s=p.read_text()
-          old='schemas = ["public", "graphql_public"]'
+          old='"schemas": ["public", "graphql_public"]'
           if old not in s:
               raise SystemExit('Unexpected local API schema defaults')
-          p.write_text(s.replace(old,'schemas = ["public", "graphql_public", "sector6"]',1))
+          p.write_text(s.replace(old,'"schemas": ["public", "graphql_public", "sector6"]',1))
           PY
           ./supabase-bin start > "$TMP_STACK/start.log" 2>&1 || { echo "Local stack startup failed"; exit 1; }
           ./supabase-bin status -o json > "$TMP_STACK/local.json"
