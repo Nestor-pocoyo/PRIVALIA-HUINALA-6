@@ -94,6 +94,7 @@ export function createResidentGateway({projectUrl,publishableKey,fetchImpl=globa
   });
  }
  return Object.freeze({
+  async verifyIdentity(token){return authenticate(token);},
   async listMonthlyDetails(token,homeId){
    return detailRows(token,homeId,'resident_monthly_detail','charge_id,home_id,period,amount_cents,applied_cents,historical_coverage_cents,outstanding_cents,coverage_status','period.asc,charge_id.asc',monthlyRow,'charge_id');
   },
