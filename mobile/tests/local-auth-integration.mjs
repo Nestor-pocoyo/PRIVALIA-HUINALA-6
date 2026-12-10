@@ -34,6 +34,7 @@ async function createAccount(label){
  const user=await res.json();assert.match(user.id,uuid);return {id:user.id,email};
 }
 const [u,v]=await Promise.all([createAccount('resident-a'),createAccount('resident-b')]);
+console.log('PASS: real local Auth account creation');
 psql(`
 begin;
 insert into sector6.homes(id,street,house_number) values ('${A}','Synthetic','A'),('${B}','Synthetic','B');
@@ -43,6 +44,32 @@ insert into public.dwellings values ('DEMO-A','{"2026-01":"Pagado","2026-02":"Pe
 insert into public.payment_records values ('P1','DEMO-A','F1','2026-02-02',2026,2,'Mensualidad',80,'Aplicado','private/a.pdf'),('P2','DEMO-B','F2','2026-02-02',2026,2,'Mensualidad',340,'Aplicado',null);
 notify pgrst, 'reload schema';
 commit;`);
+// Explicitly check real password grant and authenticated query after schema/fixture commit.
+const readiness=await auth('token?grant_type=password',{email:u.email,password:pw});
+assert.ok(readiness.ok,'Password grant HTTP '+readiness.status);
+const readinessToken=(await readiness.json()).access_token;
+assert.ok(typeof readinessToken==='string'&&readinessToken.split('.').length===3,'Missing real JWT');
+console.log('PASS: real local password grant and JWT');
+let ready=false,lastStatus=0,lastCode='';
+const deadline=Date.now()+60000;
+do {
+ try{
+  const res=await fetch(origin.origin+'/rest/v1/homes?select=id',{headers:{apikey:publicKey,Authorization:'Bearer '+readinessToken,'Accept-Profile':'sector6'},redirect:'error',signal:AbortSignal.timeout(3000)});
+  lastStatus=res.status;
+  if(res.ok){
+   const rows=await res.json();
+   assert.deepEqual(rows,[{id:A}],'Authenticated REST returned an unexpected household');
+   ready=true;break;
+  }
+  const body=await res.json().catch(()=>null);
+  lastCode=typeof body?.code==='string'&&/^[A-Z0-9]{1,12}$/.test(body.code)?body.code:'';
+ }catch(e){if(e?.code==='ERR_ASSERTION')throw e;}
+ await new Promise(r=>setTimeout(r,2000));
+}while(Date.now()<deadline);
+assert.ok(ready,'Authenticated REST readiness HTTP '+lastStatus+' code '+lastCode);
+console.log('PASS: real authenticated REST and own-home RLS');
+const logoutProbe=await auth('logout?scope=local',{},publicKey,readinessToken);
+assert.ok(logoutProbe.ok,'Local probe logout HTTP '+logoutProbe.status);
 const gateway=createResidentGateway({projectUrl:'https://local-ci.supabase.co',publishableKey:publicKey,fetchImpl:(url,opts)=>{
  const target=new URL(url);assert.equal(target.origin,'https://local-ci.supabase.co');
  return fetch(origin.origin+target.pathname+target.search,opts);
