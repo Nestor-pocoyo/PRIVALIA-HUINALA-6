@@ -8,7 +8,7 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
  if(typeof auth?.signInWithPassword!=='function'||typeof auth?.signOut!=='function'||typeof request!=='function')fail('INVALID_CONFIG');
  let token=null,expiresAt=0,homes=[],selected=null,publication=null,epoch=0;
  function clear(){epoch++;token=null;expiresAt=0;homes=[];selected=null;publication=null}
- function state(){return {status:token?'authenticated':'signed_out',homes:homes.map(h=>({...h})),selected,publication:publication?structuredClone(publication):null}}
+ function state(){if(token&&now()>=expiresAt)clear();return {status:token?'authenticated':'signed_out',homes:homes.map(h=>({...h})),selected,publication:publication?structuredClone(publication):null}}
  function requireSession(){
   if(!token||now()>=expiresAt){clear();fail('AUTH_REQUIRED')}
  }
@@ -47,7 +47,7 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
   },
   async selectHome(homeId){
    requireSession();
-   if(!homes.some(h=>h.id===homeId)){publication=null;selected=null;fail('HOME_UNAVAILABLE')}
+   if(!homes.some(h=>h.id===homeId)){epoch++;publication=null;selected=null;fail('HOME_UNAVAILABLE')}
    // Invalidate older in-flight selections without changing the session.
    const current=++epoch;publication=null;selected=homeId;
    try{

@@ -1,0 +1,66 @@
+name: Sector VI - local real Auth integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [sector6-app-dev]
+    paths:
+      - 'mobile/backend/local-auth-fixture.sql'
+      - 'mobile/backend/portal-bridge-lab.sql'
+      - 'mobile/backend/portal-publication-reader.mjs'
+      - 'mobile/backend/resident-gateway.mjs'
+      - 'mobile/backend/resident-http.mjs'
+      - 'mobile/web/resident-session.mjs'
+      - 'mobile/tests/local-auth-integration.mjs'
+      - '.github/workflows/mobile-local-auth.yml'
+permissions:
+  contents: read
+concurrency:
+  group: sector6-local-auth-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  local-auth:
+    if: github.ref == 'refs/heads/sector6-app-dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Start isolated local Supabase and verify real Auth
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD
+          CLI_VERSION=3.6.0
+          TMP_STACK="$(mktemp -d)"
+          trap 'cd "$TMP_STACK"; if [ -x ./supabase-bin ]; then ./supabase-bin stop --no-backup >/dev/null 2>&1 || true; fi; rm -rf "$TMP_STACK"' EXIT
+          ROOT="$GITHUB_WORKSPACE"
+          cd "$TMP_STACK"
+          RELEASE="https://github.com/supabase/cli/releases/download/v$CLI_VERSION"
+          ASSET="supabase_${CLI_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL "$RELEASE/$ASSET" -o "$ASSET"
+          curl -fsSL "$RELEASE/checksums.txt" -o checksums.txt
+          grep -E " [*]?$ASSET$" checksums.txt | sha256sum -c -
+          tar -xzf "$ASSET" supabase
+          mv supabase supabase-bin
+          ./supabase-bin init
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('supabase/config.toml')
+          s=p.read_text()
+          old='schemas = ["public", "graphql_public"]'
+          if old not in s:
+              raise SystemExit('Unexpected local API schema defaults')
+          p.write_text(s.replace(old,'schemas = ["public", "graphql_public", "sector6"]',1))
+          PY
+          ./supabase-bin start > "$TMP_STACK/start.log" 2>&1 || { echo "Local stack startup failed"; exit 1; }
+          ./supabase-bin status -o json > "$TMP_STACK/local.json"
+          test -s "$TMP_STACK/local.json"
+          DB_URL="$(node -e 'const c=require(process.argv[1]); const u=new URL(c.DB_URL);if(u.hostname!=="127.0.0.1"||u.port!=="54322")process.exit(1);process.stdout.write(c.DB_URL)' "$TMP_STACK/local.json")"
+          for SQL in 001_resident_schema.sql 002_import_batches.sql 003_initial_import_v2.sql local-auth-fixture.sql portal-bridge-lab.sql; do
+            psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -f "$ROOT/mobile/backend/$SQL"
+          done
+          node "$ROOT/mobile/tests/local-auth-integration.mjs" "$TMP_STACK/local.json"
