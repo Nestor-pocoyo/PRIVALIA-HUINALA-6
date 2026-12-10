@@ -1,0 +1,42 @@
+// Server-only HTTP handler for an approved isolated environment.
+// No listener or deployment by default. Accept only bearer tokens, never passwords or user IDs.
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TOKEN=/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
+export function createResidentHttpHandler({gateway,readPublication,allowedOrigin}={}){
+ if(typeof gateway?.listHomes!=='function'||typeof readPublication!=='function')throw Error('INVALID_CONFIG');
+ if(allowedOrigin!==undefined){
+  let u;try{u=new URL(allowedOrigin)}catch{throw Error('INVALID_CONFIG')}
+  if(u.origin!==allowedOrigin||u.protocol!=='https:')throw Error('INVALID_CONFIG');
+ }
+ return async function handle(req,res){
+  const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store, max-age=0','Pragma':'no-cache','X-Content-Type-Options':'nosniff','Vary':'Origin, Authorization','Referrer-Policy':'no-referrer'};
+  const send=(status,payload)=>{res.writeHead(status,headers);res.end(JSON.stringify(payload))};
+  const origin=req.headers.origin;
+  if(origin!==undefined){
+   if(!allowedOrigin||origin!==allowedOrigin){send(403,{error:'ACCESS_DENIED'});return}
+   headers['Access-Control-Allow-Origin']=allowedOrigin;
+  }
+  const path=req.url||'';
+  const match=path.match(/^\/v1\/resident\/homes\/([a-fA-F0-9-]{36})\/publication$/);
+  const homes=path==='/v1/resident/homes';
+  if(!homes&&(!match||!UUID.test(match[1]))){send(404,{error:'NOT_FOUND'});return}
+  if(req.method==='OPTIONS'&&origin===allowedOrigin&&allowedOrigin){
+   headers['Access-Control-Allow-Methods']='GET, OPTIONS';headers['Access-Control-Allow-Headers']='Authorization';res.writeHead(204,headers);res.end();return;
+  }
+  if(req.method!=='GET'){headers.Allow='GET, OPTIONS';send(405,{error:'METHOD_NOT_ALLOWED'});return}
+  const authorization=req.headers.authorization;
+  const token=typeof authorization==='string'&&authorization.length<=8199?authorization.match(TOKEN)?.[1]:null;
+  if(!token){send(401,{error:'AUTH_REQUIRED'});return}
+  try{
+   const result=homes?{homes:await gateway.listHomes(token)}:await readPublication(token,match[1]);
+   send(200,result);
+  }catch(e){
+   // Never forward provider error bodies, paths, SQL or tokens.
+   const code=e?.message;
+   if(code==='ACCESS_DENIED'||code==='AUTH_REQUIRED'){send(401,{error:'AUTH_REQUIRED'});return}
+   if(code==='HOME_UNAVAILABLE'){send(404,{error:'HOME_UNAVAILABLE'});return}
+   if(code==='PUBLICATION_LIMIT'){send(409,{error:'PUBLICATION_REQUIRES_REVIEW'});return}
+   send(503,{error:'TEMPORARILY_UNAVAILABLE'});
+  }
+ };
+}
