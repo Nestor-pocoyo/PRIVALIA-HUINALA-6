@@ -43,7 +43,7 @@ begin
  -- Lock both active staff rows in a deterministic order.
  perform 1 from sector6.community_staff where user_id in(p_actor,p_assignee) and active order by user_id for share;
  get diagnostics n=row_count;
- if n<>case when p_actor=p_assignee then 1 else 2 end then
+ if (p_actor=p_assignee and n<>1) or (p_actor<>p_assignee and n<>2) then
   raise exception using errcode='42501',message='STAFF_ACCESS_DENIED';end if;
  select * into r from sector6.requests where id=p_request for update;
  if not found or r.status in('resolved','rejected') then
