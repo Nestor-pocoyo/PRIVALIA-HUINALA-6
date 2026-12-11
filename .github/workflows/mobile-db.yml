@@ -53,3 +53,4 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/resident-read-model.sql
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/resident-details.sql
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/portal-bridge.sql
+          psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/pilot-publication.sql

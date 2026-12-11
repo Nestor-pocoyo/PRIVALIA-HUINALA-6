@@ -3,15 +3,17 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const validId=x=>typeof x==='string'&&UUID.test(x);
 const fail=code=>{throw Error(code)};
 const SQL='select sector6_internal.read_portal_publication($1::uuid,$2::uuid) as publication';
+const PILOT_SQL='select sector6_pilot_private.read_publication($1::uuid,$2::uuid) as publication';
 const knownStates=new Set(['Pagado','Anualidad','Pendiente','En revisión','En conflicto','Sin dato']);
-export function createPortalPublicationReader({gateway,db}={}){
+export function createPortalPublicationReader({gateway,db,pilotOnly=false}={}){
+ if(typeof pilotOnly!=='boolean')fail('INVALID_CONFIG');
  if(typeof gateway?.verifyIdentity!=='function'||typeof db?.query!=='function')fail('INVALID_CONFIG');
  return async function read(token,homeId){
   if(!validId(homeId))fail('INVALID_HOME');
   const identity=await gateway.verifyIdentity(token);
   if(!validId(identity?.id))fail('ACCESS_DENIED');
   let result;
-  try{result=await db.query(SQL,[identity.id,homeId])}catch{fail('PUBLICATION_UNAVAILABLE')}
+  try{result=await db.query(pilotOnly?PILOT_SQL:SQL,[identity.id,homeId])}catch{fail('PUBLICATION_UNAVAILABLE')}
   if(!Array.isArray(result?.rows)||result.rows.length!==1)fail('INVALID_PUBLICATION');
   const p=result.rows[0]?.publication;
   if(!p)fail('HOME_UNAVAILABLE');
