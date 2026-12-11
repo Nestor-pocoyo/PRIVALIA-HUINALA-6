@@ -7,7 +7,8 @@ insert into sector6.homes(id,street,house_number) values ('10000000-0000-4000-80
 insert into sector6.memberships values
  ('10000000-0000-4000-8000-000000000091','00000000-0000-4000-8000-000000000091',true),
  ('10000000-0000-4000-8000-000000000092','00000000-0000-4000-8000-000000000091',true),
- ('10000000-0000-4000-8000-000000000092','00000000-0000-4000-8000-000000000092',true);
+ ('10000000-0000-4000-8000-000000000092','00000000-0000-4000-8000-000000000092',true),
+ ('10000000-0000-4000-8000-000000000091','00000000-0000-4000-8000-000000000092',true);
 insert into sector6.home_source_refs values ('PILOT-A','10000000-0000-4000-8000-000000000091'),('PILOT-B','10000000-0000-4000-8000-000000000092');
 insert into public.dwellings values ('PILOT-A','{"2026-12":"Pagado"}',now(),'PRIVATE-A'),('PILOT-B','{"2026-12":"Pendiente"}',now(),'PRIVATE-B');
 insert into public.payment_records values ('PILOT-P1','PILOT-A','F1','2026-12-02',2026,12,'Mensualidad',340,'Aplicado','private/a.pdf','PRIVATE-NOTE'),('PILOT-P2','PILOT-B','F2','2026-12-02',2026,12,'Mensualidad',80,'Aplicado','private/b.pdf','PRIVATE-NOTE');
@@ -16,10 +17,10 @@ do $$ begin
  if sector6_pilot_private.read_publication('00000000-0000-4000-8000-000000000091','10000000-0000-4000-8000-000000000091') is not null then raise exception 'empty scope must deny';end if;
 end $$;
 reset role;
-insert into sector6_pilot_private.scope(home_id) values('10000000-0000-4000-8000-000000000091');
+insert into sector6_pilot_private.scope(home_id,user_id) values('10000000-0000-4000-8000-000000000091','00000000-0000-4000-8000-000000000091');
 do $$ begin
  begin
-  insert into sector6_pilot_private.scope(home_id) values('10000000-0000-4000-8000-000000000092');
+  insert into sector6_pilot_private.scope(home_id,user_id) values('10000000-0000-4000-8000-000000000092','00000000-0000-4000-8000-000000000092');
   raise exception 'scope must be singleton';
  exception when unique_violation then null;end;
 end $$;

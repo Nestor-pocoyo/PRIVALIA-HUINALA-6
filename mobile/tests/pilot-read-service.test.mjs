@@ -3,10 +3,14 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {createPilotReadService} from '../backend/pilot-read-service.mjs';
 const U='00000000-0000-4000-8000-000000000091',H='10000000-0000-4000-8000-000000000091',B='10000000-0000-4000-8000-000000000092';
-const token='synthetic.header.signature';
-async function fixture(t,{anonymous=false,homes=[{id:H,street:'Synthetic',house_number:'A'}]}={}){
+const S='20000000-0000-4000-8000-000000000091';
+const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+const token=encode({alg:'HS256'})+'.'+encode({sub:U,session_id:S,role:'authenticated',exp:Math.floor(Date.now()/1000)+3600})+'.synthetic';
+async function fixture(t,{anonymous=false,session=true,homes=[{id:H,street:'Synthetic',house_number:'A'}]}={}){
  const queries=[],requests=[];
- const handler=createPilotReadService({projectUrl:'https://localci.supabase.co',publishableKey:'sb_publishable_synthetic123',allowedOrigin:'https://pilot.example.invalid',async fetchImpl(url,opts){
+ const handler=createPilotReadService({projectUrl:'https://localci.supabase.co',publishableKey:'sb_publishable_synthetic123',allowedOrigin:'https://pilot.example.invalid',async checkSession({userId,sessionId}){
+  assert.equal(userId,U);assert.equal(sessionId,S);if(session==='failure')throw Error('synthetic failure');return session;
+ },async fetchImpl(url,opts){
   requests.push(url);assert.equal(url,'https://localci.supabase.co/auth/v1/user');assert.equal(opts.headers.Authorization,'Bearer '+token);
   return Response.json({id:U,role:'authenticated',is_anonymous:anonymous});
  },db:{async query(sql,args){
@@ -36,4 +40,15 @@ test('refuse anonymous identity and invalid origin before querying',async t=>{
 test('fail closed if database returns more than one pilot dwelling',async t=>{
  const {request}=await fixture(t,{homes:[{id:H,street:'Synthetic',house_number:'A'},{id:B,street:'Synthetic',house_number:'B'}]});
  assert.equal((await request('/v1/resident/homes')).status,503);
+});
+
+test('reject revoked session before any financial query, fail closed if session checker is unavailable',async t=>{
+ const f=await fixture(t,{session:false});
+ assert.equal((await f.request('/v1/resident/homes')).status,401);
+ assert.equal((await f.request('/v1/resident/homes/'+H+'/publication')).status,401);
+ assert.equal(f.queries.length,0);
+ const unavailable=await fixture(t,{session:'failure'});
+ assert.equal((await unavailable.request('/v1/resident/homes')).status,503);
+ assert.equal(unavailable.queries.length,0);
+ assert.throws(()=>createPilotReadService({db:{query(){}}}),/INVALID_CONFIG/);
 });

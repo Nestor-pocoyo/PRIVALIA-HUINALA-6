@@ -8,6 +8,7 @@ import {createServer} from 'node:http';
 import {createResidentGateway} from '../backend/resident-gateway.mjs';
 import {createPortalPublicationReader} from '../backend/portal-publication-reader.mjs';
 import {createResidentHttpHandler} from '../backend/resident-http.mjs';
+import {createPilotReadService} from '../backend/pilot-read-service.mjs';
 import {createResidentSession} from '../web/resident-session.mjs';
 import {privateResidentView} from '../web/resident-private-view.mjs';
 import {buildMonthlySubset} from '../backend/index-monthly-adapter.mjs';
@@ -203,5 +204,51 @@ try{
  await sa.signOut();assert.equal(sa.state().status,'signed_out');
  assert.equal(sa.state().publication,null);
  await sb.signOut();
+ // Exercise the actual pilot server adapter with real Auth and the restricted SQL role.
+ // This session-state adapter is LOCAL LAB ONLY; the privileged psql fixture is not
+ // a proposed hosted server credential or production authorization mechanism.
+ psql(`update sector6.memberships set active=true where user_id='${u.id}';
+ insert into sector6.memberships values ('${A}','${v.id}',true);
+ insert into sector6_pilot_private.scope(home_id,user_id) values ('${A}','${u.id}');`);
+ const pilot=createPilotReadService({
+  projectUrl:'https://localci.supabase.co',publishableKey:publicKey,
+  fetchImpl:(url,opts)=>{assert.equal(url,'https://localci.supabase.co/auth/v1/user');return fetch(authBase+'user',opts)},
+  async checkSession({userId,sessionId}){
+   assert.match(userId,uuid);assert.match(sessionId,uuid);
+   return psql(`select exists(select 1 from auth.sessions where id='${sessionId}' and user_id='${userId}' and (not_after is null or not_after>now()));`)==='t';
+  },
+  db:{async query(sql,args){
+   assert.ok(args.every(x=>uuid.test(x)));
+   if(sql==='select sector6_pilot_private.list_homes($1::uuid) as homes'){
+    return {rows:[{homes:JSON.parse(psql(`begin;set local role sector6_pilot_server;select sector6_pilot_private.list_homes('${args[0]}');rollback;`))}]};
+   }
+   assert.equal(sql,'select sector6_pilot_private.read_publication($1::uuid,$2::uuid) as publication');
+   return {rows:[{publication:JSON.parse(psql(`begin;set local role sector6_pilot_server;select coalesce(sector6_pilot_private.read_publication('${args[0]}','${args[1]}'),'null'::jsonb);rollback;`))}]};
+  }}
+ });
+ const pilotServer=createServer(pilot);await new Promise(r=>pilotServer.listen(0,'127.0.0.1',r));
+ const pilotRequest=(path,token)=>fetch('http://127.0.0.1:'+pilotServer.address().port+path,{headers:{Authorization:'Bearer '+token}});
+ try{
+  const a=authClient(),b=authClient();
+  assert.ok((await a.signInWithPassword({email:u.email,password:pw})).data);
+  assert.ok((await b.signInWithPassword({email:v.email,password:pw})).data);
+  const ta=a.getToken(),tb=b.getToken(),home='/v1/resident/homes';
+  assert.deepEqual((await (await pilotRequest(home,ta)).json()).homes.map(h=>h.id),[A]);
+  assert.deepEqual((await (await pilotRequest(home,tb)).json()).homes,[]);
+  assert.equal((await pilotRequest(home+'/'+A+'/publication',tb)).status,404);
+  assert.equal((await pilotRequest(home+'/'+B+'/publication',ta)).status,404);
+  const publication=await (await pilotRequest(home+'/'+A+'/publication',ta)).json();
+  assert.equal(publication.payments[0].amount_cents,8000);
+  assert.equal(publication.payments[0].source_key,undefined);
+  assert.equal((await pilotRequest(home+'/'+A+'/receipts',ta)).status,404);
+  psql(`update sector6.memberships set active=false where home_id='${A}' and user_id='${u.id}';`);
+  assert.equal((await pilotRequest(home+'/'+A+'/publication',ta)).status,404);
+  psql(`update sector6.memberships set active=true where home_id='${A}' and user_id='${u.id}';`);
+  await a.signOut();
+  assert.equal((await pilotRequest(home,ta)).status,401);
+  assert.equal((await pilotRequest(home+'/'+A+'/publication',ta)).status,401);
+  await b.signOut();
+  console.log('PASS: real local pilot Auth, single account even with shared membership, restricted reader, membership and session revocation');
+ }finally{pilotServer.closeAllConnections();await new Promise(r=>pilotServer.close(r))}
  console.log('PASS: actual local Supabase Auth, JWT, PostgREST RLS, SQL bridge, two isolated dwellings, revocation and logout');
 }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}

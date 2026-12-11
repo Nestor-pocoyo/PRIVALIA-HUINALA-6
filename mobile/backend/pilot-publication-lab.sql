@@ -9,7 +9,9 @@ grant usage on schema sector6_pilot_private to sector6_pilot_owner,sector6_pilot
 -- A single approved dwelling, separately managed by the administrator.
 create table sector6_pilot_private.scope (
  singleton boolean primary key default true check(singleton),
- home_id uuid not null unique references sector6.homes(id)
+ home_id uuid not null unique,
+ user_id uuid not null,
+ foreign key(home_id,user_id) references sector6.memberships(home_id,user_id) on delete cascade
 );
 alter table sector6_pilot_private.scope enable row level security;
 revoke all on sector6_pilot_private.scope from public,anon,authenticated;
@@ -22,7 +24,7 @@ create policy pilot_home_read on sector6.homes for select to sector6_pilot_owner
 grant select(home_id,user_id,active) on sector6.memberships to sector6_pilot_owner;
 grant select(home_id,home_ref) on sector6.home_source_refs to sector6_pilot_owner;
 create policy pilot_membership_read on sector6.memberships for select to sector6_pilot_owner
- using(home_id in(select home_id from sector6_pilot_private.scope));
+ using(exists(select 1 from sector6_pilot_private.scope s where s.home_id=memberships.home_id and s.user_id=memberships.user_id));
 create policy pilot_mapping_read on sector6.home_source_refs for select to sector6_pilot_owner
  using(home_id in(select home_id from sector6_pilot_private.scope));
 grant select(home_code,monthly_status,updated_at) on public.dwellings to sector6_pilot_owner;
@@ -38,7 +40,7 @@ returns jsonb language sql stable security definer set search_path=pg_catalog as
  with permitted as (
   select m.home_id,s.home_ref from sector6.memberships m
   join sector6.home_source_refs s using(home_id)
-  join sector6_pilot_private.scope x using(home_id)
+  join sector6_pilot_private.scope x on x.home_id=m.home_id and x.user_id=m.user_id
   where m.user_id=p_user_id and m.home_id=p_home_id and m.active
  ), selected as (
   select h.home_id,d.home_code,d.monthly_status,d.updated_at
@@ -64,7 +66,7 @@ create function sector6_pilot_private.list_homes(p_user_id uuid)
 returns jsonb language sql stable security definer set search_path=pg_catalog as $$
  select coalesce(jsonb_agg(jsonb_build_object('id',h.id,'street',h.street,'house_number',h.house_number)),'[]'::jsonb)
  from sector6.homes h join sector6.memberships m on m.home_id=h.id
- join sector6_pilot_private.scope s on s.home_id=h.id
+ join sector6_pilot_private.scope s on s.home_id=h.id and s.user_id=m.user_id
  where m.user_id=p_user_id and m.active
 $$;
 alter function sector6_pilot_private.list_homes(uuid) owner to sector6_pilot_owner;

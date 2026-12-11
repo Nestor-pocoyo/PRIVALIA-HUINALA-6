@@ -15,6 +15,8 @@ on:
       - 'mobile/backend/receipt-download.mjs'
       - 'mobile/backend/local-auth-fixture.sql'
       - 'mobile/backend/portal-bridge-lab.sql'
+      - 'mobile/backend/pilot-publication-lab.sql'
+      - 'mobile/backend/pilot-read-service.mjs'
       - 'mobile/backend/portal-publication-reader.mjs'
       - 'mobile/backend/resident-gateway.mjs'
       - 'mobile/backend/resident-http.mjs'

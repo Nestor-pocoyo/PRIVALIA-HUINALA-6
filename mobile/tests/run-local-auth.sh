@@ -70,7 +70,7 @@ wait_http() {
 }
 wait_http http://127.0.0.1:54321/health Auth "$AUTH"
 # Apply application schemas AFTER real Auth migrations and BEFORE PostgREST starts.
-for SQL in 001_resident_schema.sql 002_import_batches.sql 003_initial_import_v2.sql 006_resident_read_model.sql 007_resident_details.sql local-auth-fixture.sql portal-bridge-lab.sql; do
+for SQL in 001_resident_schema.sql 002_import_batches.sql 003_initial_import_v2.sql 006_resident_read_model.sql 007_resident_details.sql local-auth-fixture.sql portal-bridge-lab.sql pilot-publication-lab.sql; do
   echo "Applying synthetic fixture $SQL"
   psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -f "$ROOT/mobile/backend/$SQL"
 done
