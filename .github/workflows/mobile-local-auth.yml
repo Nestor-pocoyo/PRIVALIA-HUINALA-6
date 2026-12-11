@@ -20,6 +20,10 @@ on:
       - 'mobile/backend/resident-http.mjs'
       - 'mobile/web/resident-session.mjs'
       - 'mobile/web/resident-private-view.mjs'
+      - 'mobile/web/resident-private-ui.mjs'
+      - 'mobile/web/resident-private-runtime.mjs'
+      - 'mobile/tests/private-real-browser.mjs'
+      - 'mobile/tests/private-browser-entry.mjs'
       - 'mobile/tests/local-auth-integration.mjs'
       - 'mobile/tests/run-local-auth.sh'
       - '.github/workflows/mobile-local-auth.yml'
@@ -44,5 +48,12 @@ jobs:
         run: |
           node --check mobile/tests/local-auth-integration.mjs
           bash -n mobile/tests/run-local-auth.sh
+          node --check mobile/tests/private-real-browser.mjs
+          node --check mobile/tests/private-browser-entry.mjs
+      - name: Install pinned Chromium test dependency
+        working-directory: mobile
+        run: |
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
       - name: Real isolated Auth and PostgREST integration
         run: bash mobile/tests/run-local-auth.sh

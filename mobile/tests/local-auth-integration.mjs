@@ -13,6 +13,7 @@ import {privateResidentView} from '../web/resident-private-view.mjs';
 import {buildMonthlySubset} from '../backend/index-monthly-adapter.mjs';
 import {inspectSnapshotV2} from '../backend/sync-contract-v2.mjs';
 import {createReceiptDownload} from '../backend/receipt-download.mjs';
+import {checkPrivateBrowser} from './private-real-browser.mjs';
 const config=JSON.parse(readFileSync(process.argv[2],'utf8'));
 const origin=new URL(config.API_URL);
 const authOrigin=new URL(config.AUTH_URL??config.API_URL),restOrigin=new URL(config.REST_URL??config.API_URL);
@@ -156,6 +157,7 @@ function authClient(){
 const authA=authClient(),authB=authClient();
 const sa=createResidentSession({auth:authA,request}),sb=createResidentSession({auth:authB,request});
 try{
+ await checkPrivateBrowser({auth,request,users:[u,v],password:pw});
  await assert.rejects(sa.signIn(u.email,'wrong-password'));
  assert.equal((await request('/v1/resident/homes')).status,401);
  assert.deepEqual((await sa.signIn(u.email,pw)).homes.map(h=>h.id),[A]);
