@@ -1,0 +1,39 @@
+// Server-side pilot only. No REST schema exposure, privileged API key, or arbitrary SQL.
+// db must connect with a dedicated least-privilege login granted only sector6_pilot_server.
+// Use a TLS-verified connection and bounded query timeouts; deployment is explicit.
+import {createResidentGateway} from './resident-gateway.mjs';
+import {createPortalPublicationReader} from './portal-publication-reader.mjs';
+import {createResidentHttpHandler} from './resident-http.mjs';
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LIST='select sector6_pilot_private.list_homes($1::uuid) as homes';
+const PUBLICATION='select sector6_pilot_private.read_publication($1::uuid,$2::uuid) as publication';
+export function createPilotReadService({projectUrl,publishableKey,db,allowedOrigin,fetchImpl=globalThis.fetch}={}){
+ if(typeof db?.query!=='function')throw Error('INVALID_CONFIG');
+ const auth=createResidentGateway({projectUrl,publishableKey,fetchImpl});
+ // Narrow adapter: only two fixed statements and well-formed verified identifiers.
+ const restrictedDb={async query(sql,args){
+  if(!Array.isArray(args)||args.length!==(sql===LIST?1:sql===PUBLICATION?2:-1)||args.some(x=>typeof x!=='string'||!UUID.test(x)))throw Error('INVALID_QUERY');
+  return db.query(sql,args);
+ }};
+ const gateway={
+  verifyIdentity:token=>auth.verifyIdentity(token),
+  async listHomes(token){
+   const identity=await auth.verifyIdentity(token);
+   const result=await restrictedDb.query(LIST,[identity.id]);
+   const homes=result?.rows?.[0]?.homes;
+   if(result?.rows?.length!==1||!Array.isArray(homes)||homes.length>1)throw Error('INVALID_HOMES');
+   return homes.map(h=>{
+    if(!h||typeof h.id!=='string'||!UUID.test(h.id)||typeof h.street!=='string'||!h.street.trim()||h.street.length>100||typeof h.house_number!=='string'||!h.house_number.trim()||h.house_number.length>20)throw Error('INVALID_HOMES');
+    return {id:h.id,street:h.street,house_number:h.house_number};
+   });
+  }
+ };
+ const read=createPortalPublicationReader({gateway,db:restrictedDb,pilotOnly:true});
+ const readPublication=async(token,homeId)=>{
+  const p=await read(token,homeId);
+  // source_key is internal provenance, not a client requirement.
+  return {...p,payments:p.payments.map(({source_key,...row})=>row)};
+ };
+ // Receipts are deliberately disabled until original object access is validated.
+ return createResidentHttpHandler({gateway,readPublication,allowedOrigin});
+}

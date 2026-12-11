@@ -16,6 +16,9 @@ revoke all on sector6_pilot_private.scope from public,anon,authenticated;
 grant select on sector6_pilot_private.scope to sector6_pilot_owner;
 create policy pilot_owner_scope on sector6_pilot_private.scope for select to sector6_pilot_owner using(true);
 grant usage on schema sector6,public to sector6_pilot_owner;
+grant select(id,street,house_number) on sector6.homes to sector6_pilot_owner;
+create policy pilot_home_read on sector6.homes for select to sector6_pilot_owner
+ using(id in(select home_id from sector6_pilot_private.scope));
 grant select(home_id,user_id,active) on sector6.memberships to sector6_pilot_owner;
 grant select(home_id,home_ref) on sector6.home_source_refs to sector6_pilot_owner;
 create policy pilot_membership_read on sector6.memberships for select to sector6_pilot_owner
@@ -56,4 +59,15 @@ $$;
 alter function sector6_pilot_private.read_publication(uuid,uuid) owner to sector6_pilot_owner;
 revoke all on function sector6_pilot_private.read_publication(uuid,uuid) from public,anon,authenticated;
 grant execute on function sector6_pilot_private.read_publication(uuid,uuid) to sector6_pilot_server;
+-- The server derives identity from Auth. Neither API client role may execute.
+create function sector6_pilot_private.list_homes(p_user_id uuid)
+returns jsonb language sql stable security definer set search_path=pg_catalog as $$
+ select coalesce(jsonb_agg(jsonb_build_object('id',h.id,'street',h.street,'house_number',h.house_number)),'[]'::jsonb)
+ from sector6.homes h join sector6.memberships m on m.home_id=h.id
+ join sector6_pilot_private.scope s on s.home_id=h.id
+ where m.user_id=p_user_id and m.active
+$$;
+alter function sector6_pilot_private.list_homes(uuid) owner to sector6_pilot_owner;
+revoke all on function sector6_pilot_private.list_homes(uuid) from public,anon,authenticated;
+grant execute on function sector6_pilot_private.list_homes(uuid) to sector6_pilot_server;
 commit;

@@ -31,6 +31,7 @@ reset role;
 set local role sector6_pilot_server;
 do $$ declare a jsonb;begin
  a:=sector6_pilot_private.read_publication('00000000-0000-4000-8000-000000000091','10000000-0000-4000-8000-000000000091');
+ if jsonb_array_length(sector6_pilot_private.list_homes('00000000-0000-4000-8000-000000000091'))<>1 or jsonb_array_length(sector6_pilot_private.list_homes('00000000-0000-4000-8000-000000000092'))<>0 then raise exception 'pilot listing scope';end if;
  if a is null or (a->>'payment_count')::int<>1 or a->'payments'->0->>'folio'<>'F1' then raise exception 'pilot authorized read failed';end if;
  if a::text like '%PRIVATE%' or a::text like '%private/%' or a::text like '%PILOT-P2%' then raise exception 'private data leaked';end if;
  if sector6_pilot_private.read_publication('00000000-0000-4000-8000-000000000091','10000000-0000-4000-8000-000000000092') is not null then raise exception 'second membership must not bypass pilot scope';end if;
@@ -46,7 +47,7 @@ reset role;
 update sector6.memberships set active=false where home_id='10000000-0000-4000-8000-000000000091';
 set local role sector6_pilot_server;
 do $$ begin
- if sector6_pilot_private.read_publication('00000000-0000-4000-8000-000000000091','10000000-0000-4000-8000-000000000091') is not null then raise exception 'revoked access';end if;
+ if sector6_pilot_private.read_publication('00000000-0000-4000-8000-000000000091','10000000-0000-4000-8000-000000000091') is not null or jsonb_array_length(sector6_pilot_private.list_homes('00000000-0000-4000-8000-000000000091'))<>0 then raise exception 'revoked access';end if;
 end $$;
 reset role;
 rollback;
