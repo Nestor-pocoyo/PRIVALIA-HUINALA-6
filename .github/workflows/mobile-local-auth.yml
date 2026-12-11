@@ -9,6 +9,7 @@ on:
       - 'mobile/backend/003_initial_import_v2.sql'
       - 'mobile/backend/006_resident_read_model.sql'
       - 'mobile/backend/007_resident_details.sql'
+      - 'mobile/backend/008_import_identity_guard_lab.sql'
       - 'mobile/backend/index-monthly-adapter.mjs'
       - 'mobile/backend/sync-contract-v2.mjs'
       - 'mobile/backend/sync-contract.mjs'
