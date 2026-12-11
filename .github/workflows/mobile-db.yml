@@ -58,3 +58,4 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/community-requests.sql
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/request-assignment-notifications.sql
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/community-posts.sql
+          psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/community-images.sql
