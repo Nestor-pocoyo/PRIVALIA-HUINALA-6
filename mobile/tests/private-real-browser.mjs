@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {chromium} from 'playwright';
 const web=new URL('../web/',import.meta.url);
 const files=new Set(['resident-private-runtime.mjs','resident-private-ui.mjs','resident-private-view.mjs','resident-session.mjs','app.css']);
-export async function checkPrivateBrowser({auth,request,users,password}){
+export async function checkPrivateBrowser({auth,request,users,password,pdfBytes}){
  const server=createServer(async(req,res)=>{
   try{
    const path=req.url;
@@ -37,8 +37,11 @@ export async function checkPrivateBrowser({auth,request,users,password}){
     upstream=await auth('logout?scope=local',{},undefined,token);
     res.writeHead(upstream.ok?204:401,{'Cache-Control':'no-store'}).end();return;
    }
-   if(req.method==='GET'&&(path==='/v1/resident/homes'||/^\/v1\/resident\/homes\/[a-f0-9-]{36}\/publication$/.test(path??''))){
+   if(req.method==='GET'&&(path==='/v1/resident/homes'||/^\/v1\/resident\/homes\/[a-f0-9-]{36}\/(publication|receipts(?:\/[a-f0-9-]{36}\/pdf)?)$/.test(path??''))){
     const upstream=await request(path,{headers:{Authorization:req.headers.authorization??''},redirect:'error',cache:'no-store'});
+    if(upstream.ok&&upstream.headers.get('content-type')==='application/pdf'){
+     const bytes=Buffer.from(await upstream.arrayBuffer());res.writeHead(200,{'Content-Type':'application/pdf','Content-Length':String(bytes.length),'Cache-Control':'no-store'}).end(bytes);return;
+    }
     res.writeHead(upstream.status,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(await upstream.text());return;
    }
    res.writeHead(404).end();
@@ -58,6 +61,13 @@ export async function checkPrivateBrowser({auth,request,users,password}){
    await page.getByRole('heading',{name:'Movimientos publicados'}).waitFor();
    assert.match(await page.locator('main').innerText(),i===0?/80\.00/:/340\.00/);
    assert.equal(await page.getByRole('button',{name:'Synthetic '+(i===0?'B':'A'),exact:true}).count(),0);
+   await page.getByRole('button',{name:'Consultar comprobantes'}).click();
+   if(i===0){
+    const button=page.getByRole('button',{name:'Descargar PDF · LAB-F1'});
+    await button.waitFor();
+    const event=page.waitForEvent('download');await button.click();const download=await event;
+    assert.deepEqual(await readFile(await download.path()),pdfBytes);
+   }else{await page.getByText('No hay comprobantes elegibles.').waitFor()}
    await page.getByRole('button',{name:'Cerrar sesión'}).click();
    await page.getByLabel('Contraseña').waitFor();
    assert.equal(await page.getByRole('heading',{name:'Movimientos publicados'}).count(),0);

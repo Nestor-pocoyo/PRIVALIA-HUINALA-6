@@ -3,7 +3,7 @@
 import {privateResidentView} from './resident-private-view.mjs';
 export function mountPrivateResident(root,{session,year=new Date().getFullYear()}={}){
  if(!root?.ownerDocument||typeof session?.state!=='function'||typeof session?.signIn!=='function'||typeof session?.signOut!=='function'||typeof session?.selectHome!=='function')throw Error('INVALID_CONFIG');
- const d=root.ownerDocument;let generation=0,disposed=false,busy=false;
+ const d=root.ownerDocument;let generation=0,disposed=false,busy=false,receiptList=null;
  const el=(tag,content,cls)=>{const n=d.createElement(tag);if(content!==undefined)n.textContent=content;if(cls)n.className=cls;return n};
  const button=(label,fn,cls='primary')=>{const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b};
  function render(message=''){
@@ -12,6 +12,7 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
   const view=privateResidentView(session.state(),year);
   main.append(el('h1','Sector 6 · Mi vivienda'));
   if(message){const p=el('p',message,'note');p.setAttribute('role','status');main.append(p)}
+  if(view.mode!=='publication'||receiptList?.home!==view.home?.id)receiptList=null;
   if(view.mode==='signed_out'){
    const form=el('form'),email=el('input'),password=el('input');
    const label1=el('label','Correo electrónico'),label2=el('label','Contraseña');
@@ -34,8 +35,27 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
   main.append(el('h2','Movimientos publicados'));
   if(!view.payments.length)main.append(el('p','No hay movimientos publicados.'));
   for(const p of view.payments){const row=el('section',undefined,'card');row.append(el('strong',p.concept+' · '+p.amount),el('p',p.date+' · '+p.period),el('p',p.status),el('small',p.receipt));main.append(row)}
+  if(typeof session.listReceipts==='function'&&typeof session.downloadReceipt==='function'){
+   main.append(el('h2','Comprobantes'));
+   main.append(button('Consultar comprobantes',()=>void run(async()=>{const current=generation;const rows=await session.listReceipts();if(current===generation&&!disposed)receiptList={home:view.home.id,rows}},'No fue posible consultar los comprobantes.','Consultando comprobantes…'),'secondary'));
+   if(receiptList){
+    if(!receiptList.rows.length)main.append(el('p','No hay comprobantes elegibles.'));
+    for(const r of receiptList.rows){
+     const row=el('section',undefined,'card');
+     row.append(el('strong','Folio '+r.folio),el('small','Archivo sujeto a verificación al descargar.'));
+     row.append(button('Descargar PDF · '+r.folio,()=>void run(async()=>{
+      const current=generation,bytes=await session.downloadReceipt(r.id);
+      if(disposed||current!==generation||session.state().selected!==view.home.id)return;
+      const win=d.defaultView,url=win.URL.createObjectURL(new win.Blob([bytes],{type:'application/pdf'}));
+      const a=el('a');a.href=url;a.download='comprobante.pdf';a.hidden=true;root.append(a);
+      try{a.click()}finally{a.remove();win.setTimeout(()=>win.URL.revokeObjectURL(url),1000)}
+     },'El comprobante no está disponible o tu acceso no está autorizado.','Verificando comprobante…'),'secondary'));
+     main.append(row);
+    }
+   }
+  }
  }
- function clearForPending(label){root.replaceChildren(el('p',label,'note'));root.append(button('Cerrar sesión',()=>void run(()=>session.signOut(),'La sesión local se cerró; no se confirmó el cierre remoto.'),'secondary'))}
+ function clearForPending(label){receiptList=null;root.replaceChildren(el('p',label,'note'));root.append(button('Cerrar sesión',()=>void run(()=>session.signOut(),'La sesión local se cerró; no se confirmó el cierre remoto.'),'secondary'))}
  async function run(action,errorMessage,label='Verificando sesión…'){
   const current=++generation;busy=true;clearForPending(label);
   try{await action();if(!disposed&&current===generation)render()}

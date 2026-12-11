@@ -157,7 +157,8 @@ function authClient(){
 const authA=authClient(),authB=authClient();
 const sa=createResidentSession({auth:authA,request}),sb=createResidentSession({auth:authB,request});
 try{
- await checkPrivateBrowser({auth,request,users:[u,v],password:pw});
+ await checkPrivateBrowser({auth,request,users:[u,v],password:pw,pdfBytes});
+ assert.equal(objectReads,1);objectReads=0;
  await assert.rejects(sa.signIn(u.email,'wrong-password'));
  assert.equal((await request('/v1/resident/homes')).status,401);
  assert.deepEqual((await sa.signIn(u.email,pw)).homes.map(h=>h.id),[A]);

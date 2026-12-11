@@ -13,6 +13,7 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
   if(!token||now()>=expiresAt){clear();fail('AUTH_REQUIRED')}
  }
  function checkEpoch(expected){if(expected!==epoch)fail('SESSION_CHANGED');requireSession()}
+ function requireSelected(){requireSession();if(!selected||publication?.home_id!==selected)fail('HOME_UNAVAILABLE');return selected}
  async function get(path,expected){
   requireSession();
   let response;
@@ -55,6 +56,37 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
     if(result?.home_id!==homeId||result.source_status!=='published_not_reconciled'||!Array.isArray(result.payments))fail('INVALID_RESPONSE');
     publication=structuredClone(result);return state();
    }catch(e){if(epoch===current){publication=null;selected=null}throw e}
+  },
+  async listReceipts(){
+   const id=requireSelected(),current=epoch;
+   const data=await get('/v1/resident/homes/'+id+'/receipts',current);
+   if(data?.home_id!==id||!Array.isArray(data.receipts)||data.receipts.length>500)fail('INVALID_RESPONSE');
+   const seen=new Set();
+   return data.receipts.map(r=>{
+    if(r?.home_id!==id||typeof r.receipt_id!=='string'||!UUID.test(r.receipt_id)||seen.has(r.receipt_id)||typeof r.folio!=='string'||!r.folio.trim()||r.folio.length>120||r.availability!=='unchecked')fail('INVALID_RESPONSE');
+    seen.add(r.receipt_id);return {id:r.receipt_id,folio:r.folio};
+   });
+  },
+  async downloadReceipt(receiptId){
+   const id=requireSelected(),current=epoch;
+   if(typeof receiptId!=='string'||!UUID.test(receiptId))fail('RECEIPT_UNAVAILABLE');
+   const limit=20*1024*1024;
+   let response;
+   try{response=await request('/v1/resident/homes/'+id+'/receipts/'+receiptId+'/pdf',{method:'GET',headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)})}
+   catch{checkEpoch(current);fail('TEMPORARILY_UNAVAILABLE')}
+   checkEpoch(current);
+   if(response.status===401){clear();fail('AUTH_REQUIRED')}
+   if(response.status!==200)fail('RECEIPT_UNAVAILABLE');
+   const length=response.headers.get('content-length'),type=response.headers.get('content-type');
+   if(type?.split(';')[0].trim().toLowerCase()!=='application/pdf'||length===null||!/^\d+$/.test(length)||Number(length)<5||Number(length)>limit||!response.body?.getReader){await response.body?.cancel().catch(()=>{});fail('INVALID_PDF')}
+   const size=Number(length),out=new Uint8Array(size),reader=response.body.getReader();let offset=0,complete=false;
+   try{
+    for(;;){const {done,value}=await reader.read();checkEpoch(current);if(done){complete=true;break}
+     if(!(value instanceof Uint8Array)||value.length>size-offset)fail('INVALID_PDF');out.set(value,offset);offset+=value.length;
+    }
+    if(offset!==size||new TextDecoder().decode(out.subarray(0,5))!=='%PDF-')fail('INVALID_PDF');
+    checkEpoch(current);return out;
+   }finally{if(!complete)try{await reader.cancel()}catch{}reader.releaseLock()}
   },
   async signOut(){
    clear();

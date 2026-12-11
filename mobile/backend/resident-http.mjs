@@ -21,8 +21,10 @@ export function createResidentHttpHandler({gateway,readPublication,downloadRecei
   const match=path.match(/^\/v1\/resident\/homes\/([a-fA-F0-9-]{36})\/publication$/);
   const receipt=path.match(/^\/v1\/resident\/homes\/([a-fA-F0-9-]{36})\/receipts\/([a-fA-F0-9-]{36})\/pdf$/);
   const pdf=!!(downloadReceipt&&receipt&&UUID.test(receipt[1])&&UUID.test(receipt[2]));
+  const listing=path.match(/^\/v1\/resident\/homes\/([a-fA-F0-9-]{36})\/receipts$/);
+  const list=!!(downloadReceipt&&typeof gateway.listEligibleReceipts==='function'&&listing&&UUID.test(listing[1]));
   const homes=path==='/v1/resident/homes';
-  if(!homes&&!pdf&&(!match||!UUID.test(match[1]))){send(404,{error:'NOT_FOUND'});return}
+  if(!homes&&!pdf&&!list&&(!match||!UUID.test(match[1]))){send(404,{error:'NOT_FOUND'});return}
   if(req.method==='OPTIONS'&&origin===allowedOrigin&&allowedOrigin){
    headers['Access-Control-Allow-Methods']='GET, OPTIONS';headers['Access-Control-Allow-Headers']='Authorization';res.writeHead(204,headers);res.end();return;
   }
@@ -36,6 +38,11 @@ export function createResidentHttpHandler({gateway,readPublication,downloadRecei
     if(!Buffer.isBuffer(bytes)||bytes.length<5||bytes.length>20971520||bytes.subarray(0,5).toString('ascii')!=='%PDF-')throw Error('RECEIPT_UNAVAILABLE');
     res.writeHead(200,{...headers,'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="comprobante.pdf"','Content-Length':String(bytes.length),'Content-Security-Policy':"default-src 'none'; sandbox",'Accept-Ranges':'none'});
     res.end(bytes);return;
+   }
+   if(list){
+    const rows=await gateway.listEligibleReceipts(token,listing[1]);
+    if(!Array.isArray(rows)||rows.length>500)throw Error('INVALID_RECEIPTS');
+    send(200,{home_id:listing[1],receipts:rows.map(r=>({receipt_id:r.receipt_id,home_id:r.home_id,folio:r.folio,issued_on:r.issued_on,issued_at:r.issued_at,availability:'unchecked'}))});return;
    }
    const result=homes?{homes:await gateway.listHomes(token)}:await readPublication(token,match[1]);
    send(200,result);
