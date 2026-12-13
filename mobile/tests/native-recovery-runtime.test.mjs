@@ -18,7 +18,7 @@ test('composes a dedicated PKCE client with native-only verifier storage',async(
  assert.equal(await settings.auth.storage.getItem(options.storageKey+'-code-verifier'),'synthetic');
  await settings.auth.storage.setItem(options.storageKey,'private session');
  assert.equal(runtime.recovery.state().status,'idle');assert.equal(typeof f.callback(),'function');
- await runtime.close();assert.deepEqual(f.counts(),{removed:1,disposed:1,unsubscribed:1,signouts:0});await runtime.close();
+ await runtime.close();assert.deepEqual(f.counts(),{removed:1,disposed:1,unsubscribed:2,signouts:0});await runtime.close();
 });
 test('rejects web storage before creating any client',async()=>{
  const f=fixture();let created=false;f.args.capacitor.isNativePlatform=()=>false;f.args.createClient=()=>{created=true};
@@ -27,20 +27,20 @@ test('rejects web storage before creating any client',async()=>{
 test('cleans up the recovery client if listener setup fails',async()=>{
  const f=fixture();f.args.app.getLaunchUrl=async()=>{throw Error('private OS detail')};
  await assert.rejects(createNativeRecoveryRuntime(f.args),{message:'RECOVERY_UNAVAILABLE'});
- assert.deepEqual(f.counts(),{removed:1,disposed:1,unsubscribed:1,signouts:0});
+ assert.deepEqual(f.counts(),{removed:1,disposed:1,unsubscribed:2,signouts:0});
 });
 test('closing an active recovery revokes the dedicated session before disposal',async()=>{
  const f=fixture(),runtime=await createNativeRecoveryRuntime(f.args);
  f.emit('PASSWORD_RECOVERY',{access_token:'header.payload.signature',expires_at:Math.floor(Date.now()/1000)+600});
  assert.equal(runtime.recovery.state().status,'recovery_ready');
- await runtime.close();assert.deepEqual(f.counts(),{removed:1,disposed:1,unsubscribed:1,signouts:1});
+ await runtime.close();assert.deepEqual(f.counts(),{removed:1,disposed:1,unsubscribed:2,signouts:1});
 });
 test('failed remote recovery signout is reported while the client is disposed',async()=>{
  const f=fixture(),runtime=await createNativeRecoveryRuntime(f.args);
  f.emit('PASSWORD_RECOVERY',{access_token:'header.payload.signature',expires_at:Math.floor(Date.now()/1000)+600});
  f.auth.signOut=async()=>({error:Error('private provider detail')});
  await assert.rejects(runtime.close(),{message:'RECOVERY_SIGNOUT_UNCONFIRMED'});
- assert.equal(f.counts().disposed,1);assert.equal(f.counts().unsubscribed,1);
+ assert.equal(f.counts().disposed,1);assert.equal(f.counts().unsubscribed,2);
 });
 test('closing during link exchange waits and revokes a newly created recovery session',async()=>{
  const f=fixture();let release;const pending=new Promise(resolve=>{release=resolve});
@@ -48,5 +48,11 @@ test('closing during link exchange waits and revokes a newly created recovery se
  const runtime=await createNativeRecoveryRuntime(f.args);
  f.callback()({url:options.redirectUrl+'?code=synthetic-code'});
  const closing=runtime.close();release();await closing;
- assert.deepEqual(f.counts(),{removed:1,disposed:1,unsubscribed:1,signouts:1});
+ assert.deepEqual(f.counts(),{removed:1,disposed:1,unsubscribed:2,signouts:1});
+});
+test('an expired recovery token still triggers server session signout',async()=>{
+ const f=fixture(),runtime=await createNativeRecoveryRuntime(f.args);
+ f.emit('PASSWORD_RECOVERY',{access_token:'header.payload.signature',expires_at:1});
+ assert.equal(runtime.recovery.state().status,'idle');
+ await runtime.close();assert.equal(f.counts().signouts,1);
 });
