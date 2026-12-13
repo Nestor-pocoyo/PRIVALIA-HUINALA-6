@@ -44,3 +44,13 @@ test('listener registration fails closed when launch URL cannot be read',async()
  await assert.rejects(attachRecoveryLinks({app,handler:{async handle(){}}}),{message:'RECOVERY_UNAVAILABLE'});
  assert.equal(removed,1);
 });
+test('closing waits for an in-flight exchange and suppresses callbacks',async()=>{
+ let callback,finish,completed=0;
+ const pending=new Promise(resolve=>{finish=resolve});
+ const app={async addListener(name,fn){callback=fn;return {async remove(){}}},async getLaunchUrl(){return null}};
+ const subscription=await attachRecoveryLinks({app,handler:{async handle(){await pending}},onComplete(){completed++}});
+ callback({url:redirectUrl+'?code=synthetic-code'});
+ let closed=false;const closing=subscription.close().then(()=>{closed=true});
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(closed,false);
+ finish();await closing;assert.equal(closed,true);assert.equal(completed,0);
+});

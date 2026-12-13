@@ -25,7 +25,7 @@ export function createRecoveryLinkHandler({auth,recovery,redirectUrl}={}){
 // URL so that cold and warm opens cannot both exchange the same code.
 export async function attachRecoveryLinks({app,handler,onComplete=()=>{},onError=()=>{}}={}){
  if(typeof app?.addListener!=='function'||typeof app?.getLaunchUrl!=='function'||typeof handler?.handle!=='function'||typeof onComplete!=='function'||typeof onError!=='function')throw Error('INVALID_CONFIG');
- let closed=false,busy=false,done=false,listener;
+ let closed=false,busy=false,done=false,listener,pending=null;
  async function handle(url){
   if(closed||busy||done||typeof url!=='string')return;
   busy=true;
@@ -33,10 +33,11 @@ export async function attachRecoveryLinks({app,handler,onComplete=()=>{},onError
   catch{if(!closed)try{onError('RECOVERY_UNAVAILABLE')}catch{}}
   finally{busy=false}
  }
+ function schedule(url){if(closed||busy||done||typeof url!=='string')return;pending=handle(url)}
  try{
-  listener=await app.addListener('appUrlOpen',event=>{void handle(event?.url)});
+  listener=await app.addListener('appUrlOpen',event=>{schedule(event?.url)});
   if(typeof listener?.remove!=='function')throw Error('INVALID_CONFIG');
-  const launch=await app.getLaunchUrl();void handle(launch?.url);
- }catch{closed=true;try{await listener?.remove?.()}catch{}throw Error('RECOVERY_UNAVAILABLE')}
- return Object.freeze({async close(){if(!closed){closed=true;try{await listener.remove()}catch{throw Error('RECOVERY_UNAVAILABLE')}}}});
+  const launch=await app.getLaunchUrl();schedule(launch?.url);
+ }catch{closed=true;try{await listener?.remove?.()}catch{}if(pending)await pending;throw Error('RECOVERY_UNAVAILABLE')}
+ return Object.freeze({async close(){if(!closed){closed=true;let failed=false;try{await listener.remove()}catch{failed=true}if(pending)await pending;if(failed)throw Error('RECOVERY_UNAVAILABLE')}}});
 }

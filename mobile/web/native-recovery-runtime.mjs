@@ -12,18 +12,34 @@ export async function createNativeRecoveryRuntime({capacitor,secureStorage,whenU
  const storage=createRecoveryPkceStorage({secureStore,storageKey,maxAgeMs});
  let auth,recovery,links;
  try{
-  const client=createClient(projectUrl,publishableKey,{auth:{flowType:'pkce',storageKey,storage,persistSession:true,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:fetchImpl}});
+  const boundedFetch=(input,options={})=>{
+   const timeout=AbortSignal.timeout(10000),signal=options.signal?AbortSignal.any([options.signal,timeout]):timeout;
+   return fetchImpl(input,{...options,signal});
+  };
+  const client=createClient(projectUrl,publishableKey,{auth:{flowType:'pkce',storageKey,storage,persistSession:true,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:boundedFetch}});
   auth=client?.auth;
   recovery=createPasswordRecovery({auth,projectUrl,publishableKey,redirectUrl,fetchImpl});
   const handler=createRecoveryLinkHandler({auth,recovery,redirectUrl});
   links=await attachRecoveryLinks({app,handler,onComplete,onError});
  }catch{
+  let signoutFailed=false;
+  if(recovery?.state().status==='recovery_ready')try{const result=await auth.signOut({scope:'local'});if(result?.error)signoutFailed=true}catch{signoutFailed=true}
   recovery?.close();try{await auth?.dispose?.()}catch{}
-  throw Error('RECOVERY_UNAVAILABLE');
+  throw Error(signoutFailed?'RECOVERY_SIGNOUT_UNCONFIRMED':'RECOVERY_UNAVAILABLE');
  }
  let closed=false;
  return Object.freeze({recovery,async close(){
   if(closed)return;closed=true;
-  try{await links.close()}finally{recovery.close();await auth.dispose?.()}
+  let linkFailed=false;
+  try{
+   try{await links.close()}catch{linkFailed=true}
+   // Preserve an outstanding verifier when leaving to open email. Once a
+   // recovery session exists, revoke it before disposing this dedicated client.
+   if(recovery.state().status==='recovery_ready'){
+    try{const result=await auth.signOut({scope:'local'});if(result?.error)throw Error()}
+    catch{throw Error('RECOVERY_SIGNOUT_UNCONFIRMED')}
+   }
+   if(linkFailed)throw Error('RECOVERY_UNAVAILABLE');
+  }finally{recovery.close();await auth.dispose?.()}
  }});
 }
