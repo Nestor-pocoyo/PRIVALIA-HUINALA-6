@@ -1,7 +1,7 @@
 // Server-side pilot only. No REST schema exposure, privileged API key, or arbitrary SQL.
 // db must connect with a dedicated least-privilege login granted only sector6_pilot_server.
 // Use a TLS-verified connection and bounded query timeouts; deployment is explicit.
-import {createResidentGateway} from './resident-gateway.mjs';
+import {createVerifiedSession} from './verified-session.mjs';
 import {createPortalPublicationReader} from './portal-publication-reader.mjs';
 import {createResidentHttpHandler} from './resident-http.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -11,22 +11,12 @@ export function createPilotReadService({projectUrl,publishableKey,db,checkSessio
  // The trusted session checker must consult current server-side session state.
  // No fallback to token expiry or a successful /user response alone.
  if(typeof db?.query!=='function'||typeof checkSession!=='function'||maxHomes!==1)throw Error('INVALID_CONFIG');
- const auth=createResidentGateway({projectUrl,publishableKey,fetchImpl});
+ const verifyIdentity=createVerifiedSession({projectUrl,publishableKey,checkSession,fetchImpl});
  // Narrow adapter: only two fixed statements and well-formed verified identifiers.
  const restrictedDb={async query(sql,args){
   if(!Array.isArray(args)||args.length!==(sql===LIST?1:sql===PUBLICATION?2:-1)||args.some(x=>typeof x!=='string'||!UUID.test(x)))throw Error('INVALID_QUERY');
   return db.query(sql,args);
  }};
- async function verifyIdentity(token){
-  const identity=await auth.verifyIdentity(token);
-  let claims;
-  // Decode only AFTER the exact token is verified by Auth.
-  try{claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'))}catch{throw Error('ACCESS_DENIED')}
-  if(!claims||claims.sub!==identity.id||typeof claims.session_id!=='string'||!UUID.test(claims.session_id)||claims.role!=='authenticated'||claims.is_anonymous===true||!Number.isSafeInteger(claims.exp)||claims.exp<=Math.floor(Date.now()/1000))throw Error('ACCESS_DENIED');
-  let active;try{active=await checkSession({userId:identity.id,sessionId:claims.session_id})}catch{throw Error('SESSION_CHECK_UNAVAILABLE')}
-  if(active!==true)throw Error('ACCESS_DENIED');
-  return identity;
- }
  const gateway={
   verifyIdentity,
   async listHomes(token){
