@@ -10,8 +10,7 @@ export function createRecoveryPkceStorage({secureStore,storageKey,maxAgeMs,now=(
   if(key.endsWith('-code-verifier'))throw Error('UNSUPPORTED_RECOVERY_FLOW');
   return 'memory';
  }
- return Object.freeze({
-  async getItem(key){
+ async function getItem(key){
    if(kind(key)==='memory')return memory.get(key)??null;
    const raw=await secureStore.getItem(key);if(raw===null||raw===undefined)return null;
    let data;try{data=JSON.parse(raw)}catch{await secureStore.removeItem(key);return null}
@@ -20,6 +19,18 @@ export function createRecoveryPkceStorage({secureStore,storageKey,maxAgeMs,now=(
     await secureStore.removeItem(key);return null;
    }
    return data.value;
+ }
+ return Object.freeze({
+  getItem,
+  async purgeExpired(){
+   if(typeof secureStore.listKeys!=='function')throw Error('SECURE_STORAGE_UNAVAILABLE');
+   const keys=await secureStore.listKeys();
+   if(!Array.isArray(keys)||keys.length>10000||keys.some(k=>typeof k!=='string'))throw Error('SECURE_STORAGE_UNAVAILABLE');
+   for(const key of keys){
+    if(key===verifierKey||key===indexKey||key.startsWith(storageKey+'-flow-')){
+     if(kind(key)==='verifier')await getItem(key);
+    }
+   }
   },
   async setItem(key,value){
    const destination=kind(key);

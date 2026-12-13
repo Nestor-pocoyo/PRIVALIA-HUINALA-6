@@ -10,6 +10,7 @@ export async function createNativeRecoveryRuntime({capacitor,secureStorage,whenU
  if(typeof createClient!=='function'||typeof fetchImpl!=='function')throw Error('INVALID_CONFIG');
  const secureStore=createNativeRecoveryStore({capacitor,secureStorage,whenUnlockedThisDeviceOnly});
  const storage=createRecoveryPkceStorage({secureStore,storageKey,maxAgeMs});
+ await storage.purgeExpired();
  let auth,recovery,links,sessionObserver,sessionSeen=false;
  try{
   const boundedFetch=(input,options={})=>{

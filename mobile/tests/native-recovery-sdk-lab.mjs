@@ -24,7 +24,7 @@ async function fetchImpl(input,options={}){
  throw Error('UNEXPECTED_REQUEST');
 }
 const capacitor={isNativePlatform:()=>true,getPlatform:()=> 'ios',isPluginAvailable:n=>n==='SecureStorage'};
-const secureStorage={async set(k,v,convert,sync,access){assert.equal(sync,false);assert.equal(access,1);values.set(k,JSON.stringify(v))},async get(k,convert,sync){assert.equal(sync,false);return values.has(k)?JSON.parse(values.get(k)):null},async remove(k,sync){assert.equal(sync,false);return values.delete(k)}};
+const secureStorage={async set(k,v,convert,sync,access){assert.equal(sync,false);assert.equal(access,1);values.set(k,JSON.stringify(v))},async get(k,convert,sync){assert.equal(sync,false);return values.has(k)?JSON.parse(values.get(k)):null},async remove(k,sync){assert.equal(sync,false);return values.delete(k)},async keys(sync){assert.equal(sync,false);return [...values.keys()]}};
 const app=url=>({async addListener(){return {async remove(){}}},async getLaunchUrl(){return url?{url}:null}});
 const settings={capacitor,secureStorage,whenUnlockedThisDeviceOnly:1,createClient,projectUrl:'https://localci.supabase.co',publishableKey:'sb_publishable_synthetic123',redirectUrl:'https://recovery.example.invalid/return',storageKey:'sector6-recovery-native',fetchImpl};
 const first=await createNativeRecoveryRuntime({...settings,app:app(null)});

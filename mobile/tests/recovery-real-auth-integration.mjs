@@ -34,7 +34,7 @@ async function localFetch(input,options={}){
 }
 const values=new Map();
 const capacitor={isNativePlatform:()=>true,getPlatform:()=> 'ios',isPluginAvailable:name=>name==='SecureStorage'};
-const secureStorage={async set(k,v,convert,sync,access){assert.equal(sync,false);assert.equal(access,1);values.set(k,JSON.stringify(v))},async get(k,convert,sync){assert.equal(sync,false);return values.has(k)?JSON.parse(values.get(k)):null},async remove(k,sync){assert.equal(sync,false);return values.delete(k)}};
+const secureStorage={async set(k,v,convert,sync,access){assert.equal(sync,false);assert.equal(access,1);values.set(k,JSON.stringify(v))},async get(k,convert,sync){assert.equal(sync,false);return values.has(k)?JSON.parse(values.get(k)):null},async remove(k,sync){assert.equal(sync,false);return values.delete(k)},async keys(sync){assert.equal(sync,false);return [...values.keys()]}};
 const app=url=>({async addListener(){return {async remove(){}}},async getLaunchUrl(){return url?{url}:null}});
 const settings={capacitor,secureStorage,whenUnlockedThisDeviceOnly:1,createClient,projectUrl,publishableKey:config.PUBLISHABLE_KEY,redirectUrl,storageKey:'sector6-recovery-realauth',fetchImpl:localFetch};
 const initial=await createNativeRecoveryRuntime({...settings,app:app(null)});

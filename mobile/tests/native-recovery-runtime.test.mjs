@@ -5,7 +5,7 @@ const options={projectUrl:'https://localci.supabase.co',publishableKey:'sb_publi
 function fixture(){
  const values=new Map(),events=[];let callback,removed=0,disposed=0,unsubscribed=0,signouts=0,clientOptions;
  const capacitor={isNativePlatform:()=>true,getPlatform:()=> 'ios',isPluginAvailable:n=>n==='SecureStorage'};
- const secureStorage={async set(k,v,convert,sync,access){assert.equal(sync,false);assert.equal(access,1);values.set(k,v)},async get(k,convert,sync){assert.equal(sync,false);return values.get(k)??null},async remove(k,sync){assert.equal(sync,false);values.delete(k)}};
+ const secureStorage={async set(k,v,convert,sync,access){assert.equal(sync,false);assert.equal(access,1);values.set(k,v)},async get(k,convert,sync){assert.equal(sync,false);return values.get(k)??null},async remove(k,sync){assert.equal(sync,false);values.delete(k)},async keys(sync){assert.equal(sync,false);return [...values.keys()]}};
  const auth={resetPasswordForEmail:async()=>({error:null}),onAuthStateChange(fn){events.push(fn);return {data:{subscription:{unsubscribe(){unsubscribed++}}}}},async signOut(){signouts++;return {error:null}},exchangeCodeForSession:async()=>({data:{redirectType:'recovery'}}),async dispose(){disposed++}};
  const app={async addListener(name,fn){callback=fn;return {async remove(){removed++}}},async getLaunchUrl(){return null}};
  const createClient=(url,key,settings)=>{clientOptions=settings;return {auth}};
