@@ -32,6 +32,8 @@ export function createPilotReadService({projectUrl,publishableKey,db,checkSessio
   async listHomes(token){
    const identity=await verifyIdentity(token);
    const result=await restrictedDb.query(LIST,[identity.id]);
+   // A session revoked while the database read was in flight must not receive it.
+   if((await verifyIdentity(token)).id!==identity.id)throw Error('ACCESS_DENIED');
    const homes=result?.rows?.[0]?.homes;
    if(result?.rows?.length!==1||!Array.isArray(homes)||homes.length>1)throw Error('INVALID_HOMES');
    return homes.map(h=>{
@@ -43,6 +45,10 @@ export function createPilotReadService({projectUrl,publishableKey,db,checkSessio
  const read=createPortalPublicationReader({gateway,db:restrictedDb,pilotOnly:true});
  const readPublication=async(token,homeId)=>{
   const p=await read(token,homeId);
+  // Recheck the scoped membership and session after the publication read.
+  // This narrows, but cannot eliminate, races after the final check.
+  const homes=await gateway.listHomes(token);
+  if(!homes.some(h=>h.id===homeId))throw Error('HOME_UNAVAILABLE');
   // source_key is internal provenance, not a client requirement.
   return {...p,payments:p.payments.map(({source_key,...row})=>row)};
  };

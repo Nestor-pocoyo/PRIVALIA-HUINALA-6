@@ -6,21 +6,29 @@ const U='00000000-0000-4000-8000-000000000091',H='10000000-0000-4000-8000-000000
 const S='20000000-0000-4000-8000-000000000091';
 const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 const token=encode({alg:'HS256'})+'.'+encode({sub:U,session_id:S,role:'authenticated',exp:Math.floor(Date.now()/1000)+3600})+'.synthetic';
-async function fixture(t,{anonymous=false,session=true,homes=[{id:H,street:'Synthetic',house_number:'A'}]}={}){
- const queries=[],requests=[];
+async function fixture(t,{anonymous=false,session=true,sessionAfterQuery,authAfterQuery,homesAfterPublication,homes=[{id:H,street:'Synthetic',house_number:'A'}]}={}){
+ const queries=[],requests=[],sessionChecks=[];
  const handler=createPilotReadService({projectUrl:'https://localci.supabase.co',publishableKey:'sb_publishable_synthetic123',allowedOrigin:'https://pilot.example.invalid',async checkSession({userId,sessionId}){
-  assert.equal(userId,U);assert.equal(sessionId,S);if(session==='failure')throw Error('synthetic failure');return session;
+  sessionChecks.push([userId,sessionId]);assert.equal(userId,U);assert.equal(sessionId,S);if(session==='failure')throw Error('synthetic failure');return session;
  },async fetchImpl(url,opts){
   requests.push(url);assert.equal(url,'https://localci.supabase.co/auth/v1/user');assert.equal(opts.headers.Authorization,'Bearer '+token);
+  if(queries.length&&authAfterQuery==='changed')return Response.json({id:B,role:'authenticated'});
+  if(queries.length&&authAfterQuery==='unauthorized')return Response.json({secret:'synthetic upstream detail'},{status:401});
+  if(queries.length&&authAfterQuery==='failure')throw Error('synthetic upstream detail');
   return Response.json({id:U,role:'authenticated',is_anonymous:anonymous});
  },db:{async query(sql,args){
   queries.push([sql,args]);assert.equal(args[0],U);
-  if(sql.includes('list_homes'))return {rows:[{homes}]};
+  if(sessionAfterQuery!==undefined)session=sessionAfterQuery;
+  if(sql.includes('list_homes')){
+   const rechecking=queries.some(([previous])=>previous.includes('read_publication'));
+   if(rechecking&&homesAfterPublication==='failure')throw Error('synthetic database failure');
+   return {rows:[{homes:rechecking&&homesAfterPublication!==undefined?homesAfterPublication:homes}]};
+  }
   return {rows:[{publication:args[1]===H?{home_id:H,published_at:'2026-12-10T00:00:00Z',monthly_status:{'2026-12':'Pagado'},payment_count:1,payments:[{source_key:'INTERNAL-REF',folio:'LAB',payment_date:'2026-12-02',cover_year:2026,cover_month:12,concept:'Mensualidad',amount:'340.00',status:'Aplicado',receipt_linked:true}]}:null}]};
  }}});
  const server=createServer(handler);await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>{server.closeAllConnections();return new Promise(r=>server.close(r))});
  const request=(path,headers={Authorization:'Bearer '+token})=>fetch('http://127.0.0.1:'+server.address().port+path,{headers});
- return {request,queries,requests};
+ return {request,queries,requests,sessionChecks};
 }
 test('pilot uses Auth and fixed SQL only; no REST schema exposure or internal provenance',async t=>{
  const {request,queries,requests}=await fixture(t);
@@ -29,7 +37,51 @@ test('pilot uses Auth and fixed SQL only; no REST schema exposure or internal pr
  assert.equal(p.payments[0].amount_cents,34000);assert.equal(p.payments[0].source_key,undefined);assert.equal(p.source_status,'published_not_reconciled');
  assert.equal((await request('/v1/resident/homes/'+B+'/publication')).status,404);
  assert.equal((await request('/v1/resident/homes/'+H+'/receipts')).status,404);
- assert.equal(queries.length,3);assert.equal(requests.length,3);
+ assert.equal(queries.length,4);assert.equal(requests.length,6);
+});
+
+test('second Auth verification fails closed without disclosing provider details',async t=>{
+ for(const path of ['/v1/resident/homes','/v1/resident/homes/'+H+'/publication']){
+  for(const [authAfterQuery,status] of [['changed',401],['unauthorized',401],['failure',503]]){
+   const f=await fixture(t,{authAfterQuery});
+   const response=await f.request(path);
+   assert.equal(response.status,status);
+   assert.deepEqual(await response.json(),{error:status===401?'AUTH_REQUIRED':'TEMPORARILY_UNAVAILABLE'});
+   assert.equal(f.queries.length,1);assert.equal(f.requests.length,2);
+  }
+ }
+});
+
+test('successful private reads recheck Auth, session and scoped membership',async t=>{
+ for(const path of ['/v1/resident/homes','/v1/resident/homes/'+H+'/publication']){
+  const f=await fixture(t);
+  assert.equal((await f.request(path)).status,200);
+  const publication=path.endsWith('/publication');
+  assert.equal(f.queries.length,publication?2:1);assert.equal(f.requests.length,publication?3:2);assert.equal(f.sessionChecks.length,publication?3:2);
+ }
+});
+
+test('publication is withheld if membership is revoked or the scope recheck fails',async t=>{
+ for(const [homesAfterPublication,status] of [[[],404],['failure',503]]){
+  const f=await fixture(t,{homesAfterPublication});
+  const response=await f.request('/v1/resident/homes/'+H+'/publication');
+  assert.equal(response.status,status);
+  assert.deepEqual(await response.json(),{error:status===404?'HOME_UNAVAILABLE':'TEMPORARILY_UNAVAILABLE'});
+  assert.equal(f.queries.length,2);
+ }
+});
+
+test('a session revoked or unavailable during a database read never receives private data',async t=>{
+ for(const path of ['/v1/resident/homes','/v1/resident/homes/'+H+'/publication']){
+  for(const [after,status] of [[false,401],['failure',503]]){
+   const f=await fixture(t,{sessionAfterQuery:after});
+   const response=await f.request(path);
+   assert.equal(response.status,status);
+   const body=await response.json();
+   assert.equal(body.homes,undefined);assert.equal(body.payments,undefined);
+   assert.equal(f.queries.length,1);
+  }
+ }
 });
 test('refuse anonymous identity and invalid origin before querying',async t=>{
  const {request,queries}=await fixture(t,{anonymous:true});
