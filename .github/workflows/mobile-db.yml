@@ -64,3 +64,4 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/admin-queue.sql
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/membership-limits.sql
           bash mobile/backend/tests/membership-limits-race.sh
+          psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/membership-admin.sql
