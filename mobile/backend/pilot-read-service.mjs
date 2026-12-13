@@ -7,10 +7,10 @@ import {createResidentHttpHandler} from './resident-http.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIST='select sector6_pilot_private.list_homes($1::uuid) as homes';
 const PUBLICATION='select sector6_pilot_private.read_publication($1::uuid,$2::uuid) as publication';
-export function createPilotReadService({projectUrl,publishableKey,db,checkSession,allowedOrigin,fetchImpl=globalThis.fetch}={}){
+export function createPilotReadService({projectUrl,publishableKey,db,checkSession,allowedOrigin,fetchImpl=globalThis.fetch,maxHomes=1}={}){
  // The trusted session checker must consult current server-side session state.
  // No fallback to token expiry or a successful /user response alone.
- if(typeof db?.query!=='function'||typeof checkSession!=='function')throw Error('INVALID_CONFIG');
+ if(typeof db?.query!=='function'||typeof checkSession!=='function'||maxHomes!==1)throw Error('INVALID_CONFIG');
  const auth=createResidentGateway({projectUrl,publishableKey,fetchImpl});
  // Narrow adapter: only two fixed statements and well-formed verified identifiers.
  const restrictedDb={async query(sql,args){
@@ -35,9 +35,11 @@ export function createPilotReadService({projectUrl,publishableKey,db,checkSessio
    // A session revoked while the database read was in flight must not receive it.
    if((await verifyIdentity(token)).id!==identity.id)throw Error('ACCESS_DENIED');
    const homes=result?.rows?.[0]?.homes;
-   if(result?.rows?.length!==1||!Array.isArray(homes)||homes.length>1)throw Error('INVALID_HOMES');
+   if(result?.rows?.length!==1||!Array.isArray(homes)||homes.length>maxHomes)throw Error('INVALID_HOMES');
+   const seen=new Set();
    return homes.map(h=>{
-    if(!h||typeof h.id!=='string'||!UUID.test(h.id)||typeof h.street!=='string'||!h.street.trim()||h.street.length>100||typeof h.house_number!=='string'||!h.house_number.trim()||h.house_number.length>20)throw Error('INVALID_HOMES');
+    if(!h||typeof h.id!=='string'||!UUID.test(h.id)||seen.has(h.id.toLowerCase())||typeof h.street!=='string'||!h.street.trim()||h.street.length>100||typeof h.house_number!=='string'||!h.house_number.trim()||h.house_number.length>20)throw Error('INVALID_HOMES');
+    seen.add(h.id.toLowerCase());
     return {id:h.id,street:h.street,house_number:h.house_number};
    });
   }

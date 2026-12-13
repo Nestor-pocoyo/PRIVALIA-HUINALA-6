@@ -1,17 +1,29 @@
 // Explicitly mounted by a private runtime only; never auto-connect the public demo.
 // Data is rendered exclusively as text. The caller supplies an authenticated session controller.
 import {privateResidentView} from './resident-private-view.mjs';
-export function mountPrivateResident(root,{session,year=new Date().getFullYear()}={}){
+export function mountPrivateResident(root,{session,year=new Date().getFullYear(),recovery}={}){
  if(!root?.ownerDocument||typeof session?.state!=='function'||typeof session?.signIn!=='function'||typeof session?.signOut!=='function'||typeof session?.selectHome!=='function')throw Error('INVALID_CONFIG');
- const d=root.ownerDocument;let generation=0,disposed=false,busy=false,receiptList=null;
+ if(recovery!==undefined&&(typeof recovery?.state!=='function'||typeof recovery?.request!=='function'||typeof recovery?.complete!=='function'||typeof recovery?.subscribe!=='function'))throw Error('INVALID_CONFIG');
+ const d=root.ownerDocument;let generation=0,disposed=false,busy=false,receiptList=null,recoveryShown=false;
  const el=(tag,content,cls)=>{const n=d.createElement(tag);if(content!==undefined)n.textContent=content;if(cls)n.className=cls;return n};
  const button=(label,fn,cls='primary')=>{const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b};
  function render(message=''){
   if(disposed)return;
   root.replaceChildren();const main=el('main',undefined,'content');root.append(main);
-  const view=privateResidentView(session.state(),year);
   main.append(el('h1','Sector 6 · Mi vivienda'));
   if(message){const p=el('p',message,'note');p.setAttribute('role','status');main.append(p)}
+  recoveryShown=recovery?.state().status==='recovery_ready';
+  if(recoveryShown){
+   const form=el('form'),password=el('input'),label=el('label','Nueva contraseña');
+   password.type='password';password.autocomplete='new-password';password.required=true;password.minLength=8;password.maxLength=1024;label.append(password);
+   const submit=el('button','Actualizar contraseña','primary');submit.type='submit';form.append(label,submit);main.append(form);
+   form.addEventListener('submit',e=>{e.preventDefault();const value=password.value;password.value='';void run(async()=>{
+    if(session.state().status==='authenticated')await session.signOut();
+    await recovery.complete(value);
+   },'No se confirmó el resultado. La contraseña podría haber cambiado; intenta iniciar sesión o solicita otro enlace.','Actualizando contraseña…','Contraseña actualizada. Inicia sesión de nuevo.');});
+   return;
+  }
+  const view=privateResidentView(session.state(),year);
   if(view.mode!=='publication'||receiptList?.home!==view.home?.id)receiptList=null;
   if(view.mode==='signed_out'){
    const form=el('form'),email=el('input'),password=el('input');
@@ -21,6 +33,7 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
    label1.append(email);label2.append(password);const submit=el('button','Iniciar sesión','primary');submit.type='submit';
    form.append(label1,label2,submit);main.append(form);
    form.addEventListener('submit',e=>{e.preventDefault();const credentials=[email.value,password.value];password.value='';void run(()=>session.signIn(...credentials),'No fue posible iniciar sesión.');});
+   if(recovery)main.append(button('Recuperar contraseña',()=>{const value=email.value;void run(()=>recovery.request(value),'No fue posible solicitar la recuperación.','Solicitando recuperación…','Si existe una cuenta, recibirás instrucciones.');},'secondary'));
    return;
   }
   main.append(button('Cerrar sesión',()=>void run(()=>session.signOut(),'La sesión local se cerró; no se confirmó el cierre remoto.'),'secondary'));
@@ -56,14 +69,15 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
   }
  }
  function clearForPending(label){receiptList=null;root.replaceChildren(el('p',label,'note'));root.append(button('Cerrar sesión',()=>void run(()=>session.signOut(),'La sesión local se cerró; no se confirmó el cierre remoto.'),'secondary'))}
- async function run(action,errorMessage,label='Verificando sesión…'){
+ async function run(action,errorMessage,label='Verificando sesión…',successMessage=''){
   const current=++generation;busy=true;clearForPending(label);
-  try{await action();if(!disposed&&current===generation)render()}
+  try{await action();if(!disposed&&current===generation)render(successMessage)}
   catch{if(!disposed&&current===generation){try{render(errorMessage)}catch{root.replaceChildren(el('p','Información no disponible.','note'))}}}
   finally{if(current===generation)busy=false}
  }
- function onExpiry(){if(disposed||busy)return;try{if(session.state().status==='signed_out'&&root.querySelector('input[type=password]')===null)render('La sesión expiró.')}catch{root.replaceChildren(el('p','Información no disponible.','note'))}}
+ function onExpiry(){if(disposed||busy)return;try{if((recovery?.state().status==='recovery_ready')!==recoveryShown){render();return}if(session.state().status==='signed_out'&&root.querySelector('input[type=password]')===null)render('La sesión expiró.')}catch{root.replaceChildren(el('p','Información no disponible.','note'))}}
  const timer=setInterval(onExpiry,1000);d.addEventListener('visibilitychange',onExpiry);
+ const unsubscribe=recovery?.subscribe(()=>{if(!disposed&&!busy)try{render()}catch{root.replaceChildren(el('p','Información no disponible.','note'))}});
  render();
- return {dispose(){disposed=true;generation++;clearInterval(timer);d.removeEventListener('visibilitychange',onExpiry);root.replaceChildren();void Promise.resolve(session.signOut()).catch(()=>{})}};
+ return {dispose(){disposed=true;generation++;clearInterval(timer);unsubscribe?.();d.removeEventListener('visibilitychange',onExpiry);root.replaceChildren();void Promise.resolve(session.signOut()).catch(()=>{})}};
 }

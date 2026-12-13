@@ -40,8 +40,8 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
     if(!Array.isArray(payload?.homes)||payload.homes.length>100)fail('INVALID_RESPONSE');
     const seen=new Set();
     homes=payload.homes.map(h=>{
-     if(!h||typeof h.id!=='string'||!UUID.test(h.id)||seen.has(h.id)||typeof h.street!=='string'||typeof h.house_number!=='string')fail('INVALID_RESPONSE');
-     seen.add(h.id);return {id:h.id,street:h.street,house_number:h.house_number};
+     if(!h||typeof h.id!=='string'||!UUID.test(h.id)||seen.has(h.id.toLowerCase())||typeof h.street!=='string'||typeof h.house_number!=='string')fail('INVALID_RESPONSE');
+     seen.add(h.id.toLowerCase());return {id:h.id,street:h.street,house_number:h.house_number};
     });
     return state();
    }catch(e){if(epoch===current)clear();throw e}
@@ -55,7 +55,7 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
     const result=await get('/v1/resident/homes/'+homeId+'/publication',current);
     if(result?.home_id!==homeId||result.source_status!=='published_not_reconciled'||!Array.isArray(result.payments))fail('INVALID_RESPONSE');
     publication=structuredClone(result);return state();
-   }catch(e){if(epoch===current){publication=null;selected=null}throw e}
+   }catch(e){if(epoch===current){publication=null;selected=null;if(e?.message==='HOME_UNAVAILABLE')homes=homes.filter(h=>h.id!==homeId)}throw e}
   },
   async listReceipts(){
    const id=requireSelected(),current=epoch;

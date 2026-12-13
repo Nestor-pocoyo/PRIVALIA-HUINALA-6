@@ -9,6 +9,7 @@ import {createResidentGateway} from '../backend/resident-gateway.mjs';
 import {createPortalPublicationReader} from '../backend/portal-publication-reader.mjs';
 import {createResidentHttpHandler} from '../backend/resident-http.mjs';
 import {createPilotReadService} from '../backend/pilot-read-service.mjs';
+import {createSqlSessionChecker} from '../backend/sql-session-checker.mjs';
 import {createResidentSession} from '../web/resident-session.mjs';
 import {privateResidentView} from '../web/resident-private-view.mjs';
 import {buildMonthlySubset} from '../backend/index-monthly-adapter.mjs';
@@ -209,14 +210,19 @@ try{
  // a proposed hosted server credential or production authorization mechanism.
  psql(`update sector6.memberships set active=true where user_id='${u.id}';
  insert into sector6.memberships values ('${A}','${v.id}',true);
+ insert into sector6_pilot_private.pilot_home(home_id) values ('${A}');
  insert into sector6_pilot_private.scope(home_id,user_id) values ('${A}','${u.id}');`);
+ const checkSession=createSqlSessionChecker({policy:'confirmed-no-extra-session-policies',db:{async query(sql,args){
+  assert.equal(sql,'select sector6_session_private.session_exists($1::uuid,$2::uuid) as active');
+  assert.ok(args.every(x=>uuid.test(x)));
+  // psql administration is a disposable CI fixture; the SELECT runs as the restricted server role.
+  const active=psql("begin;set local role sector6_pilot_server;select sector6_session_private.session_exists('"+args[0]+"','"+args[1]+"');rollback;");
+  assert.ok(active==='t'||active==='f');return {rows:[{active:active==='t'}]};
+ }}});
  const pilot=createPilotReadService({
   projectUrl:'https://localci.supabase.co',publishableKey:publicKey,
   fetchImpl:(url,opts)=>{assert.equal(url,'https://localci.supabase.co/auth/v1/user');return fetch(authBase+'user',opts)},
-  async checkSession({userId,sessionId}){
-   assert.match(userId,uuid);assert.match(sessionId,uuid);
-   return psql(`select exists(select 1 from auth.sessions where id='${sessionId}' and user_id='${userId}' and (not_after is null or not_after>now()));`)==='t';
-  },
+  checkSession,
   db:{async query(sql,args){
    assert.ok(args.every(x=>uuid.test(x)));
    if(sql==='select sector6_pilot_private.list_homes($1::uuid) as homes'){
@@ -235,6 +241,10 @@ try{
   const ta=a.getToken(),tb=b.getToken(),home='/v1/resident/homes';
   assert.deepEqual((await (await pilotRequest(home,ta)).json()).homes.map(h=>h.id),[A]);
   assert.deepEqual((await (await pilotRequest(home,tb)).json()).homes,[]);
+  assert.equal((await pilotRequest(home+'/'+A+'/publication',tb)).status,404);
+  psql(`insert into sector6_pilot_private.scope(home_id,user_id) values ('${A}','${v.id}');`);
+  assert.deepEqual((await (await pilotRequest(home,tb)).json()).homes.map(h=>h.id),[A]);
+  psql(`delete from sector6_pilot_private.scope where home_id='${A}' and user_id='${v.id}';`);
   assert.equal((await pilotRequest(home+'/'+A+'/publication',tb)).status,404);
   assert.equal((await pilotRequest(home+'/'+B+'/publication',ta)).status,404);
   const publication=await (await pilotRequest(home+'/'+A+'/publication',ta)).json();

@@ -6,12 +6,12 @@ const U='00000000-0000-4000-8000-000000000091',H='10000000-0000-4000-8000-000000
 const S='20000000-0000-4000-8000-000000000091';
 const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 const token=encode({alg:'HS256'})+'.'+encode({sub:U,session_id:S,role:'authenticated',exp:Math.floor(Date.now()/1000)+3600})+'.synthetic';
-async function fixture(t,{anonymous=false,session=true,sessionAfterQuery,authAfterQuery,homesAfterPublication,homes=[{id:H,street:'Synthetic',house_number:'A'}]}={}){
+async function fixture(t,{anonymous=false,session=true,sessionAfterQuery,authAfterQuery,homesAfterPublication,maxHomes=1,testToken=token,homes=[{id:H,street:'Synthetic',house_number:'A'}]}={}){
  const queries=[],requests=[],sessionChecks=[];
- const handler=createPilotReadService({projectUrl:'https://localci.supabase.co',publishableKey:'sb_publishable_synthetic123',allowedOrigin:'https://pilot.example.invalid',async checkSession({userId,sessionId}){
+ const handler=createPilotReadService({projectUrl:'https://localci.supabase.co',publishableKey:'sb_publishable_synthetic123',allowedOrigin:'https://pilot.example.invalid',maxHomes,async checkSession({userId,sessionId}){
   sessionChecks.push([userId,sessionId]);assert.equal(userId,U);assert.equal(sessionId,S);if(session==='failure')throw Error('synthetic failure');return session;
  },async fetchImpl(url,opts){
-  requests.push(url);assert.equal(url,'https://localci.supabase.co/auth/v1/user');assert.equal(opts.headers.Authorization,'Bearer '+token);
+  requests.push(url);assert.equal(url,'https://localci.supabase.co/auth/v1/user');assert.equal(opts.headers.Authorization,'Bearer '+testToken);
   if(queries.length&&authAfterQuery==='changed')return Response.json({id:B,role:'authenticated'});
   if(queries.length&&authAfterQuery==='unauthorized')return Response.json({secret:'synthetic upstream detail'},{status:401});
   if(queries.length&&authAfterQuery==='failure')throw Error('synthetic upstream detail');
@@ -27,7 +27,7 @@ async function fixture(t,{anonymous=false,session=true,sessionAfterQuery,authAft
   return {rows:[{publication:args[1]===H?{home_id:H,published_at:'2026-12-10T00:00:00Z',monthly_status:{'2026-12':'Pagado'},payment_count:1,payments:[{source_key:'INTERNAL-REF',folio:'LAB',payment_date:'2026-12-02',cover_year:2026,cover_month:12,concept:'Mensualidad',amount:'340.00',status:'Aplicado',receipt_linked:true}]}:null}]};
  }}});
  const server=createServer(handler);await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>{server.closeAllConnections();return new Promise(r=>server.close(r))});
- const request=(path,headers={Authorization:'Bearer '+token})=>fetch('http://127.0.0.1:'+server.address().port+path,{headers});
+ const request=(path,headers={Authorization:'Bearer '+testToken})=>fetch('http://127.0.0.1:'+server.address().port+path,{headers});
  return {request,queries,requests,sessionChecks};
 }
 test('pilot uses Auth and fixed SQL only; no REST schema exposure or internal provenance',async t=>{
@@ -93,6 +93,10 @@ test('fail closed if database returns more than one pilot dwelling',async t=>{
  const {request}=await fixture(t,{homes:[{id:H,street:'Synthetic',house_number:'A'},{id:B,street:'Synthetic',house_number:'B'}]});
  assert.equal((await request('/v1/resident/homes')).status,503);
 });
+test('pilot cannot be configured for multiple homes',()=>{
+ assert.throws(()=>createPilotReadService({db:{query(){}},checkSession(){},maxHomes:2}),/INVALID_CONFIG/);
+ assert.throws(()=>createPilotReadService({db:{query(){}},checkSession(){},maxHomes:101}),/INVALID_CONFIG/);
+});
 
 test('reject revoked session before any financial query, fail closed if session checker is unavailable',async t=>{
  const f=await fixture(t,{session:false});
@@ -103,4 +107,10 @@ test('reject revoked session before any financial query, fail closed if session 
  assert.equal((await unavailable.request('/v1/resident/homes')).status,503);
  assert.equal(unavailable.queries.length,0);
  assert.throws(()=>createPilotReadService({db:{query(){}}}),/INVALID_CONFIG/);
+});
+test('expired token is denied even if the upstream Auth stub incorrectly accepts it',async t=>{
+ const expired=encode({alg:'HS256'})+'.'+encode({sub:U,session_id:S,role:'authenticated',exp:Math.floor(Date.now()/1000)-1})+'.synthetic';
+ const f=await fixture(t,{testToken:expired});
+ assert.equal((await f.request('/v1/resident/homes')).status,401);
+ assert.equal(f.queries.length,0);assert.equal(f.sessionChecks.length,0);
 });

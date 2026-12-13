@@ -55,6 +55,8 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/import-identity-guard.sql
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/portal-bridge.sql
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/pilot-publication.sql
+          psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/session-check.sql
+          psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/pilot-multi-scope.sql
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/community-requests.sql
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/request-assignment-notifications.sql
           psql -X -v ON_ERROR_STOP=1 -f mobile/backend/tests/community-posts.sql

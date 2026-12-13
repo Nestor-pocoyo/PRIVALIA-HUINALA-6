@@ -45,9 +45,16 @@ test('HTTP integration: sign in, one linked home, authorized publication, denial
   active=false;
   await assert.rejects(session.selectHome(A),{message:'HOME_UNAVAILABLE'});
   assert.equal(session.state().publication,null);
+  assert.deepEqual(session.state().homes,[]);
   await session.signOut();assert.deepEqual(session.state(),{status:'signed_out',homes:[],selected:null,publication:null});
   assert.equal((await request('/v1/resident/homes',{headers:{Authorization:'Bearer '+token}})).status,401);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
+});
+test('different casing cannot introduce the same home twice',async()=>{
+ const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ const auth={async signInWithPassword(){return {data:{session:{access_token:token,expires_at:Math.floor(Date.now()/1000)+300}}}},async signOut(){return {error:null}}};
+ const session=createResidentSession({auth,request:async()=>Response.json({homes:[{...home,id},{...home,id:id.toUpperCase()}]})});
+ await assert.rejects(session.signIn('synthetic@example.invalid','synthetic-only'),/INVALID_RESPONSE/);
 });
 test('session expiry clears resident data without using demo fallback',async()=>{
  let now=1000;

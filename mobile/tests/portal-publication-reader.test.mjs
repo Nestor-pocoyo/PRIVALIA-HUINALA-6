@@ -20,3 +20,9 @@ test('no membership and wrong home fail closed',async()=>{
 test('reject invalid monetary values, conflicting receipt link and truncated publication',async()=>{
  for(const x of [{...p,payments:[{...row,amount:'80.001'}]},{...p,payments:[{...row,status:'Cancelado'}]},{...p,payment_count:501,payments:null},{...p,payment_count:2}]){const f=fixture(x);await assert.rejects(f.reader('synthetic',H))}
 });
+test('unrecognized statuses and invalid source metadata never become published facts',async()=>{
+ for(const change of [{status:'Unknown',receipt_linked:false},{payment_date:'2026-02-30'},{cover_month:13},{cover_year:1900},{concept:'X'.repeat(161)},{folio:{}}]){
+  const f=fixture({...p,payments:[{...row,...change}]});
+  await assert.rejects(f.reader('synthetic',H),{message:'INVALID_PUBLICATION'});
+ }
+});

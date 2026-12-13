@@ -5,6 +5,9 @@ const fail=code=>{throw Error(code)};
 const SQL='select sector6_internal.read_portal_publication($1::uuid,$2::uuid) as publication';
 const PILOT_SQL='select sector6_pilot_private.read_publication($1::uuid,$2::uuid) as publication';
 const knownStates=new Set(['Pagado','Anualidad','Pendiente','En revisión','En conflicto','Sin dato']);
+const paymentStates=new Set(['Aplicado','Cancelado','Pendiente','No reconocido']);
+const optionalText=(v,max)=>v===null||v===undefined||typeof v==='string'&&v.length<=max;
+const civilDate=v=>v===null||v===undefined||typeof v==='string'&&/^20\d\d-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
 export function createPortalPublicationReader({gateway,db,pilotOnly=false}={}){
  if(typeof pilotOnly!=='boolean')fail('INVALID_CONFIG');
  if(typeof gateway?.verifyIdentity!=='function'||typeof db?.query!=='function')fail('INVALID_CONFIG');
@@ -23,14 +26,15 @@ export function createPortalPublicationReader({gateway,db,pilotOnly=false}={}){
   const monthly={};
   if(p.monthly_status!==null){
    if(!p.monthly_status||typeof p.monthly_status!=='object'||Array.isArray(p.monthly_status))fail('INVALID_PUBLICATION');
-   for(const [period,state] of Object.entries(p.monthly_status)){
+   const entries=Object.entries(p.monthly_status);if(entries.length>1200)fail('INVALID_PUBLICATION');
+   for(const [period,state] of entries){
     if(!/^20\d\d-(0[1-9]|1[0-2])$/.test(period))fail('INVALID_PUBLICATION');
     monthly[period]=knownStates.has(state)?state:'Sin dato';
    }
   }
   const seen=new Set();
   const payments=p.payments.map(r=>{
-   if(!r||typeof r.source_key!=='string'||!r.source_key||r.source_key.length>500||seen.has(r.source_key)||typeof r.amount!=='string'||!/^\d{1,8}(\.\d{1,2})?$/.test(r.amount)||typeof r.receipt_linked!=='boolean'||typeof r.status!=='string')fail('INVALID_PUBLICATION');
+   if(!r||typeof r.source_key!=='string'||!r.source_key||r.source_key.length>500||seen.has(r.source_key)||typeof r.amount!=='string'||!/^\d{1,8}(\.\d{1,2})?$/.test(r.amount)||typeof r.receipt_linked!=='boolean'||!paymentStates.has(r.status)||!optionalText(r.folio,120)||!optionalText(r.concept,160)||!civilDate(r.payment_date)||(r.cover_year!=null&&(!Number.isInteger(r.cover_year)||r.cover_year<2000||r.cover_year>2099))||(r.cover_month!=null&&(!Number.isInteger(r.cover_month)||r.cover_month<1||r.cover_month>12)))fail('INVALID_PUBLICATION');
    seen.add(r.source_key);
    const [whole,part='']=r.amount.split('.'),amount_cents=Number(whole)*100+Number(part.padEnd(2,'0'));
    if(!Number.isSafeInteger(amount_cents)||amount_cents>1000000000)fail('INVALID_PUBLICATION');
