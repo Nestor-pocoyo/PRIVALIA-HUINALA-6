@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createPilotRuntime} from '../backend/pilot-runtime.mjs';
+const dbConfig={host:'db.example.invalid',user:'pilot',password:'synthetic',database:'synthetic',ca:'-----BEGIN CERTIFICATE-----\nsynthetic\n-----END CERTIFICATE-----'};
+const auth={policy:'confirmed-no-extra-session-policies',projectUrl:'https://localci.supabase.co',publishableKey:'sb_publishable_synthetic123'};
+const safe={readonly:true,limited:true,pilot_role:true,sessions_private:true,dwellings_private:true,payments_private:true,no_escalation:true,private_schemas:true,functions_allowed:true};
+function fixture(row=safe){
+ const calls=[],released=[];let ended=0,config;
+ class Pool{constructor(c){config=c}async connect(){return {async query(sql){calls.push(sql);return {rows:[row]}},release(discard){released.push(discard)}}}async end(){ended++}}
+ return {Pool,calls,released,get config(){return config},get ended(){return ended}};
+}
+test('starts only with verified TLS, read-only login and narrow database privileges',async()=>{
+ const f=fixture(),runtime=await createPilotRuntime({Pool:f.Pool,dbConfig,...auth});
+ assert.equal(f.config.ssl.rejectUnauthorized,true);assert.equal(f.config.ssl.minVersion,'TLSv1.2');assert.equal(f.config.options,'-c default_transaction_read_only=on');
+ assert.equal(f.calls.length,1);assert.deepEqual(f.released,[undefined]);assert.equal(f.ended,0);
+ await runtime.close();assert.equal(f.ended,1);
+ let status,body;runtime.handle({}, {writeHead(s){status=s},end(v){body=v}});
+ assert.equal(status,503);assert.deepEqual(JSON.parse(body),{error:'TEMPORARILY_UNAVAILABLE'});
+});
+test('denies every excessive or missing privilege and hides database details',async()=>{
+ for(const field of Object.keys(safe)){
+  const f=fixture({...safe,[field]:false});
+  await assert.rejects(createPilotRuntime({Pool:f.Pool,dbConfig,...auth}),{message:'PILOT_STARTUP_DENIED'});
+  assert.deepEqual(f.released,[true]);assert.equal(f.ended,1);
+ }
+ const f=fixture({...safe,limited:'true'});await assert.rejects(createPilotRuntime({Pool:f.Pool,dbConfig,...auth}),/PILOT_STARTUP_DENIED/);
+});
+test('unknown Auth policy is rejected before a pool is created',async()=>{
+ let made=0;class Pool{constructor(){made++}}
+ await assert.rejects(createPilotRuntime({Pool,dbConfig,...auth,policy:'unknown'}),/INVALID_CONFIG/);assert.equal(made,0);
+});
+test('a stalled audit destroys its connection and fails closed',async()=>{
+ let released,ended=0;class Pool{async connect(){return {query:()=>new Promise(()=>{}),release(v){released=v}}}async end(){ended++}}
+ const keepAlive=setTimeout(()=>{},500);
+ try{await assert.rejects(createPilotRuntime({Pool,dbConfig,...auth,startupTimeoutMs:100}),{message:'PILOT_STARTUP_DENIED'})}finally{clearTimeout(keepAlive)}
+ assert.equal(released,true);assert.equal(ended,1);
+});
