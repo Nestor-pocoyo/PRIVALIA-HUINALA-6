@@ -26,12 +26,18 @@ on:
       - 'mobile/backend/resident-http.mjs'
       - 'mobile/web/resident-session.mjs'
       - 'mobile/web/password-recovery.mjs'
+      - 'mobile/web/native-recovery-runtime.mjs'
+      - 'mobile/web/native-recovery-storage.mjs'
+      - 'mobile/web/recovery-links.mjs'
+      - 'mobile/web/recovery-pkce-storage.mjs'
       - 'mobile/web/resident-private-view.mjs'
       - 'mobile/web/resident-private-ui.mjs'
       - 'mobile/web/resident-private-runtime.mjs'
       - 'mobile/tests/private-real-browser.mjs'
       - 'mobile/tests/private-browser-entry.mjs'
       - 'mobile/tests/local-auth-integration.mjs'
+      - 'mobile/tests/native-recovery-sdk-lab.mjs'
+      - 'mobile/tests/recovery-sdk-lab.mjs'
       - 'mobile/tests/run-local-auth.sh'
       - '.github/workflows/mobile-local-auth.yml'
 permissions:
@@ -57,10 +63,16 @@ jobs:
           bash -n mobile/tests/run-local-auth.sh
           node --check mobile/tests/private-real-browser.mjs
           node --check mobile/tests/private-browser-entry.mjs
-      - name: Install pinned Chromium test dependency
+      - name: Install pinned browser and Auth SDK test dependencies
         working-directory: mobile
         run: |
-          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1 @supabase/supabase-js@2.120.0
           npx playwright install --with-deps chromium
+      - name: Recovery SDK with synthetic provider and native storage
+        env:
+          SUPABASE_ENTRY: ${{ github.workspace }}/mobile/node_modules/@supabase/supabase-js/dist/index.mjs
+        run: |
+          node mobile/tests/recovery-sdk-lab.mjs
+          node mobile/tests/native-recovery-sdk-lab.mjs
       - name: Real isolated Auth and PostgREST integration
         run: bash mobile/tests/run-local-auth.sh
