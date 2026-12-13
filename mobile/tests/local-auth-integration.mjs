@@ -11,6 +11,8 @@ import {createResidentHttpHandler} from '../backend/resident-http.mjs';
 import {createPilotReadService} from '../backend/pilot-read-service.mjs';
 import {createSqlSessionChecker} from '../backend/sql-session-checker.mjs';
 import {createResidentSession} from '../web/resident-session.mjs';
+import {createNativeResidentRuntime} from '../web/native-resident-runtime.mjs';
+import {createClient} from '@supabase/supabase-js';
 import {privateResidentView} from '../web/resident-private-view.mjs';
 import {buildMonthlySubset} from '../backend/index-monthly-adapter.mjs';
 import {inspectSnapshotV2} from '../backend/sync-contract-v2.mjs';
@@ -172,6 +174,23 @@ try{
  const raceLogout=raceSession.signOut();deliver.resolve();await raceFailure;await raceLogout;
  assert.equal(psql(`select count(*) from auth.sessions where id='${sessionId}'::uuid`),'0');
  console.log('PASS: real GoTrue late login revoked after concurrent sign-out');
+ // Exercise the actual SDK and native composition against this isolated local
+ // provider. The transport rewrites only these fixed synthetic hostnames.
+ let nativeToken;
+ const nativeFetch=(input,opts={})=>{
+  const target=new URL(typeof input==='string'?input:input.url);
+  if(target.origin==='https://localci.supabase.co'&&target.pathname.startsWith('/auth/v1/'))return fetch(authBase+target.pathname.slice('/auth/v1/'.length)+target.search,opts);
+  if(target.origin==='https://pilot.example.invalid'){
+   nativeToken=opts.headers?.Authorization?.slice('Bearer '.length);
+   return fetch('http://127.0.0.1:'+server.address().port+target.pathname+target.search,opts);
+  }
+  throw Error('UNEXPECTED_LOCAL_NATIVE_ROUTE');
+ };
+ const native=createNativeResidentRuntime({capacitor:{isNativePlatform:()=>true,getPlatform:()=> 'android'},createClient,projectUrl:'https://localci.supabase.co',publishableKey:publicKey,apiOrigin:'https://pilot.example.invalid',fetchImpl:nativeFetch});
+ try{assert.deepEqual((await native.session.signIn(u.email,pw)).homes.map(h=>h.id),[A])}finally{await native.close()}
+ const nativeSession=JSON.parse(Buffer.from(nativeToken.split('.')[1],'base64url').toString('utf8')).session_id;
+ assert.match(nativeSession,uuid);assert.equal(psql(`select count(*) from auth.sessions where id='${nativeSession}'::uuid`),'0');
+ console.log('PASS: real SDK native resident composition, real local Auth and session revocation');
  await assert.rejects(sa.signIn(u.email,'wrong-password'));
  assert.equal((await request('/v1/resident/homes')).status,401);
  assert.deepEqual((await sa.signIn(u.email,pw)).homes.map(h=>h.id),[A]);

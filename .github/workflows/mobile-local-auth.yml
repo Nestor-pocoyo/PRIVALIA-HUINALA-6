@@ -27,6 +27,8 @@ on:
       - 'mobile/web/resident-session.mjs'
       - 'mobile/web/password-recovery.mjs'
       - 'mobile/web/native-recovery-runtime.mjs'
+      - 'mobile/web/native-resident-runtime.mjs'
+      - 'mobile/web/pilot-transport.mjs'
       - 'mobile/web/native-recovery-storage.mjs'
       - 'mobile/web/recovery-links.mjs'
       - 'mobile/web/recovery-pkce-storage.mjs'
@@ -40,6 +42,7 @@ on:
       - 'mobile/tests/private-browser-entry.mjs'
       - 'mobile/tests/local-auth-integration.mjs'
       - 'mobile/tests/native-recovery-sdk-lab.mjs'
+      - 'mobile/tests/native-resident-sdk-lab.mjs'
       - 'mobile/tests/native-bundle-lab.mjs'
       - 'mobile/tests/recovery-real-auth-integration.mjs'
       - 'mobile/tests/recovery-sdk-lab.mjs'
@@ -80,6 +83,7 @@ jobs:
         run: |
           node mobile/tests/recovery-sdk-lab.mjs
           node mobile/tests/native-recovery-sdk-lab.mjs
+          node mobile/tests/native-resident-sdk-lab.mjs
       - name: Build native bindings and reject browser storage
         working-directory: mobile
         run: |

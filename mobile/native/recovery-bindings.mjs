@@ -5,6 +5,7 @@ import {App} from '@capacitor/app';
 import {SecureStorage,KeychainAccess} from '@aparajita/capacitor-secure-storage';
 import {createClient} from '@supabase/supabase-js';
 import {createNativeRecoveryRuntime} from '../web/native-recovery-runtime.mjs';
+import {createNativeResidentRuntime} from '../web/native-resident-runtime.mjs';
 
 export function createMobileRecovery({projectUrl,publishableKey,redirectUrl,storageKey,onComplete,onError}={}){
  return createNativeRecoveryRuntime({
@@ -12,4 +13,8 @@ export function createMobileRecovery({projectUrl,publishableKey,redirectUrl,stor
   whenUnlockedThisDeviceOnly:KeychainAccess.whenUnlockedThisDeviceOnly,
   app:App,createClient,projectUrl,publishableKey,redirectUrl,storageKey,onComplete,onError
  });
+}
+
+export function createMobileResident({projectUrl,publishableKey,apiOrigin}={}){
+ return createNativeResidentRuntime({capacitor:Capacitor,createClient,projectUrl,publishableKey,apiOrigin});
 }
