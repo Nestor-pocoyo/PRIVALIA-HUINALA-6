@@ -37,6 +37,7 @@ on:
       - 'mobile/tests/private-browser-entry.mjs'
       - 'mobile/tests/local-auth-integration.mjs'
       - 'mobile/tests/native-recovery-sdk-lab.mjs'
+      - 'mobile/tests/recovery-real-auth-integration.mjs'
       - 'mobile/tests/recovery-sdk-lab.mjs'
       - 'mobile/tests/run-local-auth.sh'
       - '.github/workflows/mobile-local-auth.yml'
@@ -60,6 +61,7 @@ jobs:
       - name: Validate integration script before starting containers
         run: |
           node --check mobile/tests/local-auth-integration.mjs
+          node --check mobile/tests/recovery-real-auth-integration.mjs
           bash -n mobile/tests/run-local-auth.sh
           node --check mobile/tests/private-real-browser.mjs
           node --check mobile/tests/private-browser-entry.mjs
