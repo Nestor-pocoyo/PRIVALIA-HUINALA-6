@@ -6,7 +6,7 @@ const JWT=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const fail=code=>{throw Error(code)};
 export function createResidentSession({auth,request,now=()=>Date.now()}={}){
  if(typeof auth?.signInWithPassword!=='function'||typeof auth?.signOut!=='function'||typeof request!=='function')fail('INVALID_CONFIG');
- let token=null,expiresAt=0,homes=[],selected=null,publication=null,epoch=0;
+ let token=null,expiresAt=0,homes=[],selected=null,publication=null,epoch=0,signingIn=false,pendingLogin=null,signingOut=null;
  function clear(){epoch++;token=null;expiresAt=0;homes=[];selected=null;publication=null}
  function state(){if(token&&now()>=expiresAt)clear();return {status:token?'authenticated':'signed_out',homes:homes.map(h=>({...h})),selected,publication:publication?structuredClone(publication):null}}
  function requireSession(){
@@ -28,10 +28,14 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
  return Object.freeze({
   state,
   async signIn(email,password){
-   clear();const current=epoch;
    if(typeof email!=='string'||email.length>254||!email.includes('@')||typeof password!=='string'||!password||password.length>1024)fail('INVALID_CREDENTIALS');
+   if(signingIn||signingOut)fail('AUTH_IN_PROGRESS');
+   if(state().status==='authenticated')fail('ALREADY_AUTHENTICATED');
+   signingIn=true;clear();const current=epoch;let providerSession=false;
    try{
-    const {data,error}=await auth.signInWithPassword({email,password});
+    pendingLogin=Promise.resolve().then(()=>auth.signInWithPassword({email,password}));
+    const {data,error}=await pendingLogin;
+    providerSession=!!data?.session;
     if(current!==epoch)fail('SESSION_CHANGED');
     const s=data?.session;
     if(error||typeof s?.access_token!=='string'||s.access_token.length>8192||!JWT.test(s.access_token)||!Number.isSafeInteger(s.expires_at)||s.expires_at*1000<=now())fail('AUTH_REQUIRED');
@@ -44,7 +48,13 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
      seen.add(h.id.toLowerCase());return {id:h.id,street:h.street,house_number:h.house_number};
     });
     return state();
-   }catch(e){if(epoch===current)clear();throw e}
+   }catch(e){
+    if(epoch===current)clear();
+    // A successful Auth login followed by a failed home lookup must not leave
+    // a live provider session behind. A concurrent sign-out owns cleanup.
+    if(providerSession&&!signingOut)try{const result=await auth.signOut({scope:'local'});if(result?.error)fail('SIGNOUT_REMOTE_FAILED')}catch{fail('SIGNOUT_REMOTE_FAILED')}
+    throw e;
+   }finally{pendingLogin=null;signingIn=false}
   },
   async selectHome(homeId){
    requireSession();
@@ -90,10 +100,16 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
   },
   async signOut(){
    clear();
-   // Always clear local data, even if provider sign-out fails.
-   try{const r=await auth.signOut({scope:'local'});if(r?.error)fail('SIGNOUT_REMOTE_FAILED')}
-   catch{fail('SIGNOUT_REMOTE_FAILED')}
-   return state();
+   if(!signingOut){
+    // Wait for the provider to finish creating any in-flight session before
+    // revoking it; otherwise a late login can survive an earlier sign-out.
+    signingOut=(async()=>{
+     if(pendingLogin)try{await pendingLogin}catch{}
+     try{const r=await auth.signOut({scope:'local'});if(r?.error)fail('SIGNOUT_REMOTE_FAILED')}
+     catch{fail('SIGNOUT_REMOTE_FAILED')}
+    })();
+   }
+   try{await signingOut;return state()}finally{signingOut=null}
   }
  });
 }

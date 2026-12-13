@@ -161,6 +161,17 @@ const sa=createResidentSession({auth:authA,request}),sb=createResidentSession({a
 try{
  await checkPrivateBrowser({auth,request,users:[u,v],password:pw,pdfBytes});
  assert.equal(objectReads,1);objectReads=0;
+ // A real GoTrue session created while sign-out is pending must be revoked,
+ // even if delivery of the login response to the client is delayed.
+ const realRace=authClient(),created=Promise.withResolvers(),deliver=Promise.withResolvers();
+ const raceSession=createResidentSession({auth:{async signInWithPassword(credentials){const result=await realRace.signInWithPassword(credentials);created.resolve();await deliver.promise;return result},signOut:options=>realRace.signOut(options)},request});
+ const pendingRace=raceSession.signIn(u.email,pw),raceFailure=assert.rejects(pendingRace,{message:'SESSION_CHANGED'});
+ await created.promise;
+ const racedToken=realRace.getToken(),sessionId=JSON.parse(Buffer.from(racedToken.split('.')[1],'base64url').toString('utf8')).session_id;
+ assert.match(sessionId,uuid);
+ const raceLogout=raceSession.signOut();deliver.resolve();await raceFailure;await raceLogout;
+ assert.equal(psql(`select count(*) from auth.sessions where id='${sessionId}'::uuid`),'0');
+ console.log('PASS: real GoTrue late login revoked after concurrent sign-out');
  await assert.rejects(sa.signIn(u.email,'wrong-password'));
  assert.equal((await request('/v1/resident/homes')).status,401);
  assert.deepEqual((await sa.signIn(u.email,pw)).homes.map(h=>h.id),[A]);
