@@ -1,0 +1,15 @@
+// Bundled only for a native shell. Configuration is passed by the caller and
+// never includes a service-role key. Nothing starts until explicitly invoked.
+import {Capacitor} from '@capacitor/core';
+import {App} from '@capacitor/app';
+import {SecureStorage,KeychainAccess} from '@aparajita/capacitor-secure-storage';
+import {createClient} from '@supabase/supabase-js';
+import {createNativeRecoveryRuntime} from '../web/native-recovery-runtime.mjs';
+
+export function createMobileRecovery({projectUrl,publishableKey,redirectUrl,storageKey,onComplete,onError}={}){
+ return createNativeRecoveryRuntime({
+  capacitor:Capacitor,secureStorage:SecureStorage,
+  whenUnlockedThisDeviceOnly:KeychainAccess.whenUnlockedThisDeviceOnly,
+  app:App,createClient,projectUrl,publishableKey,redirectUrl,storageKey,onComplete,onError
+ });
+}

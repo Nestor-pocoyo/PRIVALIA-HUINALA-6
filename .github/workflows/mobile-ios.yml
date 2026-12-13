@@ -4,6 +4,7 @@ on:
     branches: [sector6-app-dev]
     paths:
       - 'mobile/web/**'
+      - 'mobile/native/**'
       - '!mobile/web/**/*.md'
       - 'mobile/package.json'
       - 'mobile/package-lock.json'
@@ -44,7 +45,7 @@ jobs:
           xcrun --sdk iphonesimulator --show-sdk-version
       - name: Install dependencies and check JavaScript
         run: |
-          npm install --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           npm run check
       - name: Generate native iOS project
         run: npm run ios:prepare

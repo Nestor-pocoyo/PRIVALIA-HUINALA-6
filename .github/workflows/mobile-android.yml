@@ -4,6 +4,7 @@ on:
     branches: [sector6-app-dev]
     paths:
       - 'mobile/web/**'
+      - 'mobile/native/**'
       - '!mobile/web/**/*.md'
       - 'mobile/package.json'
       - 'mobile/package-lock.json'
@@ -55,7 +56,7 @@ jobs:
           ls "$sdk_root/platforms"
       - name: Install and check
         run: |
-          npm install --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           npm run check
       - name: Generate native Android project
         run: npm run android:prepare

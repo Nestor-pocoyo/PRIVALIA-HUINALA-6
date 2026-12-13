@@ -30,6 +30,9 @@ on:
       - 'mobile/web/native-recovery-storage.mjs'
       - 'mobile/web/recovery-links.mjs'
       - 'mobile/web/recovery-pkce-storage.mjs'
+      - 'mobile/native/**'
+      - 'mobile/package.json'
+      - 'mobile/package-lock.json'
       - 'mobile/web/resident-private-view.mjs'
       - 'mobile/web/resident-private-ui.mjs'
       - 'mobile/web/resident-private-runtime.mjs'
@@ -37,6 +40,7 @@ on:
       - 'mobile/tests/private-browser-entry.mjs'
       - 'mobile/tests/local-auth-integration.mjs'
       - 'mobile/tests/native-recovery-sdk-lab.mjs'
+      - 'mobile/tests/native-bundle-lab.mjs'
       - 'mobile/tests/recovery-real-auth-integration.mjs'
       - 'mobile/tests/recovery-sdk-lab.mjs'
       - 'mobile/tests/run-local-auth.sh'
@@ -68,7 +72,7 @@ jobs:
       - name: Install pinned browser and Auth SDK test dependencies
         working-directory: mobile
         run: |
-          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1 @supabase/supabase-js@2.120.0
+          npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Recovery SDK with synthetic provider and native storage
         env:
@@ -76,5 +80,10 @@ jobs:
         run: |
           node mobile/tests/recovery-sdk-lab.mjs
           node mobile/tests/native-recovery-sdk-lab.mjs
+      - name: Build native bindings and reject browser storage
+        working-directory: mobile
+        run: |
+          npm run build:recovery
+          node tests/native-bundle-lab.mjs
       - name: Real isolated Auth and PostgREST integration
         run: bash mobile/tests/run-local-auth.sh

@@ -8,15 +8,26 @@
   },
   "scripts": {
     "check": "node --check web/app.js && node --test tests/*.test.mjs",
-    "android:prepare": "cap add android && cap sync android",
-    "ios:prepare": "cap add ios && cap sync ios"
+    "build:recovery": "esbuild native/recovery-bindings.mjs --bundle --format=esm --platform=browser --target=es2022 --outfile=web/generated/recovery-bindings.js",
+    "android:prepare": "npm run build:recovery && cap add android && cap sync android",
+    "ios:prepare": "npm run build:recovery && cap add ios && cap sync ios"
   },
   "dependencies": {
+    "@aparajita/capacitor-secure-storage": "8.0.1",
+    "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.6.0",
     "@capacitor/android": "8.6.0",
-    "@capacitor/ios": "8.6.0"
+    "@capacitor/ios": "8.6.0",
+    "@supabase/supabase-js": "2.120.0"
+  },
+  "overrides": {
+    "@capacitor/cli": {
+      "tar": "8.1.8"
+    }
   },
   "devDependencies": {
-    "@capacitor/cli": "8.6.0"
+    "@capacitor/cli": "8.6.0",
+    "esbuild": "0.28.2",
+    "playwright": "1.56.1"
   }
 }
