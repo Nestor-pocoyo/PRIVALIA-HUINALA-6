@@ -21,6 +21,9 @@ on:
       - 'mobile/backend/pilot-multi-scope-lab.sql'
       - 'mobile/backend/sql-session-checker.mjs'
       - 'mobile/backend/pilot-read-service.mjs'
+      - 'mobile/backend/pilot-runtime.mjs'
+      - 'mobile/backend/readonly-pool.mjs'
+      - 'mobile/backend/tls-pool-config.mjs'
       - 'mobile/backend/portal-publication-reader.mjs'
       - 'mobile/backend/resident-gateway.mjs'
       - 'mobile/backend/resident-http.mjs'
@@ -76,6 +79,7 @@ jobs:
         working-directory: mobile
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high
           npx playwright install --with-deps chromium
       - name: Recovery SDK with synthetic provider and native storage
         env:

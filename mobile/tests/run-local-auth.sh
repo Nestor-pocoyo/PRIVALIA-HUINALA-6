@@ -20,8 +20,10 @@ for IMAGE in "$DB_IMAGE" "$AUTH_IMAGE" "$REST_IMAGE" "$MAIL_IMAGE"; do
   docker pull "$IMAGE" > "$TMP/pull.log" 2>&1 || { echo "Image download failed: $IMAGE"; exit 1; }
 done
 DB_PASSWORD="$(openssl rand -hex 24)"
+PILOT_PASSWORD="$(openssl rand -hex 24)"
 JWT_SECRET="$(openssl rand -hex 32)"
 echo "::add-mask::$DB_PASSWORD"
+echo "::add-mask::$PILOT_PASSWORD"
 echo "::add-mask::$JWT_SECRET"
 export DB_PASSWORD JWT_SECRET
 docker network create "$NET" >/dev/null
@@ -81,6 +83,23 @@ for SQL in 001_resident_schema.sql 002_import_batches.sql 003_initial_import_v2.
   echo "Applying synthetic fixture $SQL"
   psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -f "$ROOT/mobile/backend/$SQL"
 done
+# TLS and a dedicated non-privileged login exist only in this disposable Docker
+# database. The one-day certificate never leaves the local runner.
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "$TMP/server.key" -out "$TMP/server.crt" -days 1 \
+  -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' > /dev/null 2>&1
+docker cp "$TMP/server.key" "$DB:/tmp/s6-server.key"
+docker cp "$TMP/server.crt" "$DB:/tmp/s6-server.crt"
+docker exec -u root "$DB" chown postgres:postgres /tmp/s6-server.key /tmp/s6-server.crt
+docker exec -u root "$DB" chmod 600 /tmp/s6-server.key
+psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -c "alter system set ssl_cert_file='/tmp/s6-server.crt'"
+psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -c "alter system set ssl_key_file='/tmp/s6-server.key'"
+psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -c "alter system set ssl='on'"
+psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -c 'select pg_reload_conf()' >/dev/null
+psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -v pgpass="$PILOT_PASSWORD" <<'SQL'
+create role s6_ci_runtime login inherit nosuperuser nobypassrls nocreatedb nocreaterole noreplication password :'pgpass';
+grant sector6_pilot_server to s6_ci_runtime;
+SQL
+export S6_LAB_CA="$TMP/server.crt" S6_LAB_PASSWORD="$PILOT_PASSWORD"
 docker run -d --name "$REST" --network "$NET" -p 127.0.0.1:54323:3000 -p 127.0.0.1:54324:3001 \
   -e PGRST_DB_URI="postgres://authenticator:$DB_PASSWORD@db:5432/postgres" \
   -e PGRST_DB_SCHEMAS=sector6 -e PGRST_DB_ANON_ROLE=anon \

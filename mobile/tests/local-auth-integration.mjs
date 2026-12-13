@@ -5,10 +5,13 @@ import {readFileSync} from 'node:fs';
 import {randomBytes,createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {createServer} from 'node:http';
+import {setDefaultResultOrder} from 'node:dns';
+import pg from 'pg';
 import {createResidentGateway} from '../backend/resident-gateway.mjs';
 import {createPortalPublicationReader} from '../backend/portal-publication-reader.mjs';
 import {createResidentHttpHandler} from '../backend/resident-http.mjs';
 import {createPilotReadService} from '../backend/pilot-read-service.mjs';
+import {createPilotRuntime} from '../backend/pilot-runtime.mjs';
 import {createSqlSessionChecker} from '../backend/sql-session-checker.mjs';
 import {createResidentSession} from '../web/resident-session.mjs';
 import {createNativeResidentRuntime} from '../web/native-resident-runtime.mjs';
@@ -242,6 +245,29 @@ try{
  insert into sector6.memberships values ('${A}','${v.id}',true);
  insert into sector6_pilot_private.pilot_home(home_id) values ('${A}');
  insert into sector6_pilot_private.scope(home_id,user_id) values ('${A}','${u.id}');`);
+ // Complete restricted runtime: verified TLS, real PostgreSQL login and real
+ // GoTrue. No privileged psql adapter is used for the runtime's reads.
+ assert.ok(process.env.S6_LAB_CA&&process.env.S6_LAB_PASSWORD);
+ setDefaultResultOrder('ipv4first');
+ const secureRuntime=await createPilotRuntime({Pool:pg.Pool,dbConfig:{host:'localhost',port:54322,user:'s6_ci_runtime',password:process.env.S6_LAB_PASSWORD,database:'postgres',ca:readFileSync(process.env.S6_LAB_CA,'utf8'),max:2},
+  policy:'confirmed-no-extra-session-policies',projectUrl:'https://localci.supabase.co',publishableKey:publicKey,allowedOrigins:['capacitor://localhost','https://localhost'],
+  fetchImpl:(url,opts)=>{assert.equal(url,'https://localci.supabase.co/auth/v1/user');return fetch(authBase+'user',opts)}});
+ const secureServer=createServer(secureRuntime.handle);await new Promise(r=>secureServer.listen(0,'127.0.0.1',r));
+ const secureRequest=(path,token)=>fetch('http://127.0.0.1:'+secureServer.address().port+path,{headers:{Authorization:'Bearer '+token,Origin:'capacitor://localhost'}});
+ try{
+  const first=authClient(),second=authClient();
+  await first.signInWithPassword({email:u.email,password:pw});await second.signInWithPassword({email:v.email,password:pw});
+  const firstToken=first.getToken(),secondToken=second.getToken(),path='/v1/resident/homes';
+  assert.deepEqual((await (await secureRequest(path,firstToken)).json()).homes.map(h=>h.id),[A]);
+  assert.deepEqual((await (await secureRequest(path,secondToken)).json()).homes,[]);
+  assert.equal((await secureRequest(path+'/'+A+'/publication',secondToken)).status,404);
+  const published=await (await secureRequest(path+'/'+A+'/publication',firstToken)).json();assert.equal(published.payments[0].amount_cents,8000);
+  psql(`update sector6.memberships set active=false where home_id='${A}' and user_id='${u.id}';`);
+  assert.equal((await secureRequest(path+'/'+A+'/publication',firstToken)).status,404);
+  psql(`update sector6.memberships set active=true where home_id='${A}' and user_id='${u.id}';`);
+  await first.signOut();assert.equal((await secureRequest(path,firstToken)).status,401);await second.signOut();
+  console.log('PASS: real GoTrue, TLS PostgreSQL and restricted pilot runtime with account isolation and revocation');
+ }finally{secureServer.closeAllConnections();await new Promise(r=>secureServer.close(r));await secureRuntime.close()}
  const checkSession=createSqlSessionChecker({policy:'confirmed-no-extra-session-policies',db:{async query(sql,args){
   assert.equal(sql,'select sector6_session_private.session_exists($1::uuid,$2::uuid) as active');
   assert.ok(args.every(x=>uuid.test(x)));
