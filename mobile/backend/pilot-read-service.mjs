@@ -10,7 +10,7 @@ const PUBLICATION='select sector6_pilot_private.read_publication($1::uuid,$2::uu
 export function createPilotReadService({projectUrl,publishableKey,db,checkSession,allowedOrigin,allowedOrigins,fetchImpl=globalThis.fetch,maxHomes=1}={}){
  // The trusted session checker must consult current server-side session state.
  // No fallback to token expiry or a successful /user response alone.
- if(typeof db?.query!=='function'||typeof checkSession!=='function'||maxHomes!==1)throw Error('INVALID_CONFIG');
+ if(typeof db?.query!=='function'||typeof checkSession!=='function'||![1,2].includes(maxHomes))throw Error('INVALID_CONFIG');
  const verifyIdentity=createVerifiedSession({projectUrl,publishableKey,checkSession,fetchImpl});
  // Narrow adapter: only two fixed statements and well-formed verified identifiers.
  const restrictedDb={async query(sql,args){
@@ -36,6 +36,8 @@ export function createPilotReadService({projectUrl,publishableKey,db,checkSessio
  };
  const read=createPortalPublicationReader({gateway,db:restrictedDb,pilotOnly:true});
  const readPublication=async(token,homeId)=>{
+  // In dual-home mode, reject unlinked selections before retrieving financial data.
+  if(maxHomes===2&&!(await gateway.listHomes(token)).some(h=>h.id===homeId))throw Error('HOME_UNAVAILABLE');
   const p=await read(token,homeId);
   // Recheck the scoped membership and session after the publication read.
   // This narrows, but cannot eliminate, races after the final check.

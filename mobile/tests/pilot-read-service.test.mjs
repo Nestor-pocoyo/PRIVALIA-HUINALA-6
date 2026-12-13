@@ -6,7 +6,7 @@ const U='00000000-0000-4000-8000-000000000091',H='10000000-0000-4000-8000-000000
 const S='20000000-0000-4000-8000-000000000091';
 const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 const token=encode({alg:'HS256'})+'.'+encode({sub:U,session_id:S,role:'authenticated',exp:Math.floor(Date.now()/1000)+3600})+'.synthetic';
-async function fixture(t,{anonymous=false,session=true,sessionAfterQuery,authAfterQuery,homesAfterPublication,maxHomes=1,testToken=token,allowedOrigins,homes=[{id:H,street:'Synthetic',house_number:'A'}]}={}){
+async function fixture(t,{secondPublication=false,anonymous=false,session=true,sessionAfterQuery,authAfterQuery,homesAfterPublication,maxHomes=1,testToken=token,allowedOrigins,homes=[{id:H,street:'Synthetic',house_number:'A'}]}={}){
  const queries=[],requests=[],sessionChecks=[];
  const handler=createPilotReadService({projectUrl:'https://localci.supabase.co',publishableKey:'sb_publishable_synthetic123',...(allowedOrigins?{allowedOrigins}:{allowedOrigin:'https://pilot.example.invalid'}),maxHomes,async checkSession({userId,sessionId}){
   sessionChecks.push([userId,sessionId]);assert.equal(userId,U);assert.equal(sessionId,S);if(session==='failure')throw Error('synthetic failure');return session;
@@ -24,7 +24,7 @@ async function fixture(t,{anonymous=false,session=true,sessionAfterQuery,authAft
    if(rechecking&&homesAfterPublication==='failure')throw Error('synthetic database failure');
    return {rows:[{homes:rechecking&&homesAfterPublication!==undefined?homesAfterPublication:homes}]};
   }
-  return {rows:[{publication:args[1]===H?{home_id:H,published_at:'2026-12-10T00:00:00Z',monthly_status:{'2026-12':'Pagado'},payment_count:1,payments:[{source_key:'INTERNAL-REF',folio:'LAB',payment_date:'2026-12-02',cover_year:2026,cover_month:12,concept:'Mensualidad',amount:'340.00',status:'Aplicado',receipt_linked:true}]}:null}]};
+  return {rows:[{publication:secondPublication&&args[1]===B?{home_id:B,published_at:'2026-12-10T00:00:00Z',monthly_status:null,payment_count:0,payments:[]}:args[1]===H?{home_id:H,published_at:'2026-12-10T00:00:00Z',monthly_status:{'2026-12':'Pagado'},payment_count:1,payments:[{source_key:'INTERNAL-REF',folio:'LAB',payment_date:'2026-12-02',cover_year:2026,cover_month:12,concept:'Mensualidad',amount:'340.00',status:'Aplicado',receipt_linked:true}]}:null}]};
  }}});
  const server=createServer(handler);await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>{server.closeAllConnections();return new Promise(r=>server.close(r))});
  const request=(path,headers={Authorization:'Bearer '+testToken},method='GET')=>fetch('http://127.0.0.1:'+server.address().port+path,{headers,method});
@@ -115,9 +115,45 @@ test('fail closed if database returns more than one pilot dwelling',async t=>{
  const {request}=await fixture(t,{homes:[{id:H,street:'Synthetic',house_number:'A'},{id:B,street:'Synthetic',house_number:'B'}]});
  assert.equal((await request('/v1/resident/homes')).status,503);
 });
-test('pilot cannot be configured for multiple homes',()=>{
- assert.throws(()=>createPilotReadService({db:{query(){}},checkSession(){},maxHomes:2}),/INVALID_CONFIG/);
- assert.throws(()=>createPilotReadService({db:{query(){}},checkSession(){},maxHomes:101}),/INVALID_CONFIG/);
+const pair=[{id:H,street:'Synthetic',house_number:'A'},{id:B,street:'Synthetic',house_number:'B'}];
+const third='10000000-0000-4000-8000-000000000093';
+const publicationPath=id=>'/v1/resident/homes/'+id+'/publication';
+
+test('only numeric limits of one or two are supported',async t=>{
+ for(const maxHomes of [0,3,101,'2',null,1.5]){
+  await assert.rejects(fixture(t,{maxHomes}),/INVALID_CONFIG/);
+ }
+});
+
+test('two linked homes return separate publications and reject a third',async t=>{
+ const {request,queries}=await fixture(t,{homes:pair,maxHomes:2,secondPublication:true});
+ assert.deepEqual(await (await request('/v1/resident/homes')).json(),{homes:pair});
+ for(const id of [H,B,H]){
+  const response=await request(publicationPath(id));
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.home_id,id);
+  assert.equal(data.payments.length,id===H?1:0);
+ }
+ assert.equal((await request(publicationPath(third))).status,404);
+ assert.equal(queries.some(([sql,args])=>sql.includes('read_publication')&&args[1]===third),false);
+});
+
+test('two-home mode rejects duplicate or excessive memberships before financial reads',async t=>{
+ for(const homes of [[pair[0],pair[0]],[...pair,{...pair[0],id:third}]]){
+  const {request,queries}=await fixture(t,{homes,maxHomes:2});
+  assert.equal((await request('/v1/resident/homes')).status,503);
+  assert.equal((await request(publicationPath(H))).status,503);
+  assert.ok(queries.every(([sql])=>sql.includes('list_homes')));
+ }
+});
+
+test('keeping one membership cannot authorize a revoked second home',async t=>{
+ const {request}=await fixture(t,{homes:pair,maxHomes:2,secondPublication:true,homesAfterPublication:[pair[0]]});
+ const response=await request(publicationPath(B));
+ assert.equal(response.status,404);
+ assert.deepEqual(await response.json(),{error:'HOME_UNAVAILABLE'});
+ assert.equal((await request(publicationPath(H))).status,200);
 });
 
 test('reject revoked session before any financial query, fail closed if session checker is unavailable',async t=>{
