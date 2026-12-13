@@ -1,9 +1,11 @@
 # Encargos coordinados
-## S6-001 — Codex — activo
+## S6-001 — Codex — cerrado (incorporación de laboratorio aceptada)
 Preparar copia local de la rama existente, sin alterar carpetas con trabajo. Verificar remoto, SHA, estado y alcance. Reproducir pruebas de Node y SQL/Auth aplicables con datos sintéticos; si falta Docker o una dependencia, registrar el impedimento y usar evidencia de CI sin afirmar ejecución local. Revisar el piloto de autenticación y su interfaz con la app: proponer una solución de mínimo privilegio para sesión activa, revocación y aislamiento; comparar opciones con documentación oficial. Implementar únicamente una mejora acotada y comprobable en laboratorio si se identifica con claridad; no desplegar, no usar secretos de producción, no cambiar el portal ni reducir controles. No push hasta revisión. Entregar diff, comandos, resultados y limitaciones.
-## S6-002 — siguiente
+Resultado aceptado: dbcdd40e2c929d05af1c6d3163a1246ef608d6d1; CI 49046461721, 49046461776 y 49046461753 exitosas. La fase 1 permanece abierta por el verificador alojado de sesiones y validación integral.
+## S6-002 — Codex — asignado, pendiente de iniciar
 Integración de la API administrativa con modelos de solicitudes, asignaciones, avisos y archivos; permisos coherentes, pruebas de extremo a extremo. Panel funcional después de API. Procesamiento real de imágenes sin metadatos, límites, almacenamiento privado. Sin publicación real hasta autorización.
+Primer incremento acotado S6-002A: inventariar servicios y SQL existentes, implementar API administrativa privada de lectura y operaciones de solicitudes/asignaciones/respuestas con autorización por rol y sesión, validación, auditoría, concurrencia e idempotencia; probar accesos no autorizados, revocación y errores. No duplicar modelos existentes. Después de revisión, continuar con avisos/mejoras, procesamiento real de imágenes y panel visual. Trabajar localmente sin push hasta revisión. No desplegar ni modificar datos reales.
 ## S6-003 — siguiente
 Contrato de lectura estable de INDEX, casos sintéticos completos, conciliación y verificación privada autorizada de originales. No modificar fuentes.
 ## S6-004 — siguiente
-Diseño oficial, navegación y activos originales, integración de flujos, pruebas físicas y lanzamiento según ROADMAP.
+Diseño oficial, navegación y activos originales, integración de flujos, Sistema de Bienvenida y Aprendizaje Interactivo según ROADMAP, pruebas físicas y lanzamiento.
