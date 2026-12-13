@@ -11,7 +11,8 @@ export function createVerifiedSession({projectUrl,publishableKey,checkSession,fe
   try{claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'))}catch{throw Error('ACCESS_DENIED')}
   if(!claims||claims.sub!==identity.id||typeof claims.session_id!=='string'||!UUID.test(claims.session_id)||claims.role!=='authenticated'||claims.is_anonymous===true||!Number.isSafeInteger(claims.exp)||claims.exp<=Math.floor(Date.now()/1000))throw Error('ACCESS_DENIED');
   let active;try{active=await checkSession({userId:identity.id,sessionId:claims.session_id})}catch{throw Error('SESSION_CHECK_UNAVAILABLE')}
-  if(active!==true)throw Error('ACCESS_DENIED');
+  // The token can expire while the session store is responding.
+  if(active!==true||claims.exp<=Math.floor(Date.now()/1000))throw Error('ACCESS_DENIED');
   return identity;
  }
  return verifyIdentity;
