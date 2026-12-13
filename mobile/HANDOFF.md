@@ -1,0 +1,4 @@
+# Transferencia técnica y coordinación
+Estado inicial verificado: 12 diciembre 2026. Base de código be3b661895bace306f6fd63ffac5d961dff017d2 (76 commits por delante de main antes de esta documentación); CI de código e aislamiento SQL aprobadas para esa base: runs 48883866297 y 48883866276. No equivalen a validación de producción.
+Encargo activo S6-001: Codex, trabajo local; ChatGPT revisión y coordinación. No cambios remotos simultáneos. El usuario iniciará el encargo en Codex y compartirá resultados. La documentación no acredita ejecución del encargo. Antes de iniciar, actualizar lectura de HEAD y preservar cambios locales. No crear otra rama remota ni push sin revisión.
+Formato de entrega: base SHA; archivos y diff; comandos y resultados; pruebas no ejecutadas; problemas pendientes; recomendaciones; commit local si procede. Los resultados privados deben permanecer fuera del repositorio público. La aceptación y la integración remota son pasos separados.
