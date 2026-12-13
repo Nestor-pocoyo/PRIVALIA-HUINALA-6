@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,readdir,writeFile,symlink} from 'node:fs/promises';
+import {mkdtemp,rm,readdir,writeFile,symlink,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -15,7 +15,9 @@ test('POSIX disk adapter refuses Windows rather than relaxing filesystem protect
  await assert.rejects(createLocalPrivateImageStore(tmpdir()),/INVALID_LAB_ROOT/);
 });
 async function fixture(t){
- const root=await mkdtemp(join(tmpdir(),'s6-images-'));t.after(()=>rm(root,{recursive:true,force:true}));
+ // On macOS tmpdir() may resolve through /var -> /private/var. Canonicalize
+ // before creating the private directory; the store still rejects symlink roots.
+ const root=await mkdtemp(join(await realpath(tmpdir()),'s6-images-'));t.after(()=>rm(root,{recursive:true,force:true}));
  const store=await createLocalPrivateImageStore(root);let meta=null,active=true,allowed=true,readCalls=0,revocation=false;
  const service=createCommunityImageService({store:{putImmutable:store.putImmutable,async read(...args){readCalls++;const result=await store.read(...args);if(revocation)active=false;return result}},
   verifySession:async token=>active?{id:token==='a'?U:V}:null,
@@ -54,4 +56,6 @@ test('disk adapter rejects corrupt content, traversal and symlink targets',{skip
  const other=P+'-'+createHash('sha256').update(png).digest('hex');
  await symlink(join(f.root,k),join(f.root,other));
  await assert.rejects(f.store.read(other,png.length));
+ const linkedRoot=join(f.root,'linked-root');await symlink(f.root,linkedRoot);
+ await assert.rejects(createLocalPrivateImageStore(linkedRoot),/INVALID_LAB_ROOT/);
 });

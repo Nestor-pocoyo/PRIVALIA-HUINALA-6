@@ -10,6 +10,9 @@ on:
       - 'mobile/capacitor.config.*'
       - 'mobile/ios/**'
       - 'mobile/resources/**'
+      - 'mobile/tests/community-image-storage-posix.test.mjs'
+      - 'mobile/backend/local-private-image-store.mjs'
+      - 'mobile/backend/community-image-service.mjs'
       - '.github/workflows/mobile-ios.yml'
   workflow_dispatch:
 permissions:
