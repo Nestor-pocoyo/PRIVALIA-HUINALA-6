@@ -41,7 +41,7 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
     if(error||typeof s?.access_token!=='string'||s.access_token.length>8192||!JWT.test(s.access_token)||!Number.isSafeInteger(s.expires_at)||s.expires_at*1000<=now())fail('AUTH_REQUIRED');
     token=s.access_token;expiresAt=s.expires_at*1000;
     const payload=await get('/v1/resident/homes',current);
-    if(!Array.isArray(payload?.homes)||payload.homes.length>100)fail('INVALID_RESPONSE');
+    if(!Array.isArray(payload?.homes)||payload.homes.length>2)fail('INVALID_RESPONSE');
     const seen=new Set();
     homes=payload.homes.map(h=>{
      if(!h||typeof h.id!=='string'||!UUID.test(h.id)||seen.has(h.id.toLowerCase())||typeof h.street!=='string'||typeof h.house_number!=='string')fail('INVALID_RESPONSE');
