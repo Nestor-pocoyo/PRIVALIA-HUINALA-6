@@ -44,3 +44,19 @@ test('a stalled audit destroys its connection and fails closed',async()=>{
  try{await assert.rejects(createPilotRuntime({Pool,dbConfig,...auth,startupTimeoutMs:100}),{message:'PILOT_STARTUP_DENIED'})}finally{clearTimeout(keepAlive)}
  assert.equal(released,true);assert.equal(ended,1);
 });
+test('a connection arriving after the startup deadline is destroyed',async()=>{
+ const gate=Promise.withResolvers();let released,ended=0;
+ class Pool{connect(){return gate.promise}async end(){ended++}}
+ const keepAlive=setTimeout(()=>{},500);
+ try{await assert.rejects(createPilotRuntime({Pool,dbConfig,...auth,startupTimeoutMs:100}),{message:'PILOT_STARTUP_DENIED'})}finally{clearTimeout(keepAlive)}
+ gate.resolve({release(discard){released=discard}});await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(released,true);assert.equal(ended,1);
+});
+test('concurrent closes all wait for the same pool shutdown',async()=>{
+ const gate=Promise.withResolvers();let ends=0,finished=false;
+ class Pool{async connect(){return {async query(){return {rows:[safe]}},release(){}}}end(){ends++;return gate.promise}}
+ const runtime=await createPilotRuntime({Pool,dbConfig,...auth});
+ const first=runtime.close(),second=runtime.close().then(()=>{finished=true});
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(ends,1);assert.equal(finished,false);
+ gate.resolve();await Promise.all([first,second]);assert.equal(finished,true);
+});

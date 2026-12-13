@@ -52,10 +52,13 @@ export async function createPilotRuntime({Pool,dbConfig,policy,projectUrl,publis
   const result=await Promise.race([client.query(AUDIT),deadline]);
   if(!Array.isArray(result?.rows)||result.rows.length!==1||FIELDS.some(k=>result.rows[0]?.[k]!==true))throw Error();
   clearTimeout(timer);client.release();client=null;
-  let closed=false;
+  let closed=false,closing;
   return Object.freeze({
    handle(req,res){if(closed){res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end('{"error":"TEMPORARILY_UNAVAILABLE"}');return}return handler(req,res)},
-   async close(){if(!closed){closed=true;await pool.end()}}
+   close(){
+    if(!closing){closed=true;closing=Promise.resolve().then(()=>pool.end())}
+    return closing;
+   }
   });
  }catch{
   discard=true;clearTimeout(timer);
