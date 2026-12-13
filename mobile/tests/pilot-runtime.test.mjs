@@ -29,6 +29,15 @@ test('unknown Auth policy is rejected before a pool is created',async()=>{
  let made=0;class Pool{constructor(){made++}}
  await assert.rejects(createPilotRuntime({Pool,dbConfig,...auth,policy:'unknown'}),/INVALID_CONFIG/);assert.equal(made,0);
 });
+test('runtime passes only explicitly configured native origins to its HTTP handler',async()=>{
+ const f=fixture(),runtime=await createPilotRuntime({Pool:f.Pool,dbConfig,...auth,allowedOrigins:['capacitor://localhost','https://localhost']});
+ try{
+  for(const [origin,expected] of [['capacitor://localhost',204],['https://localhost',204],['https://other.invalid',403]]){
+   let status,headers;await runtime.handle({method:'OPTIONS',url:'/v1/resident/homes',headers:{origin}},{writeHead(s,h){status=s;headers=h},end(){}});
+   assert.equal(status,expected);assert.equal(headers['Access-Control-Allow-Origin'],expected===204?origin:undefined);
+  }
+ }finally{await runtime.close()}
+});
 test('a stalled audit destroys its connection and fails closed',async()=>{
  let released,ended=0;class Pool{async connect(){return {query:()=>new Promise(()=>{}),release(v){released=v}}}async end(){ended++}}
  const keepAlive=setTimeout(()=>{},500);

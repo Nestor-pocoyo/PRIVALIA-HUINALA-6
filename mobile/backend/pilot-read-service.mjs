@@ -7,7 +7,7 @@ import {createResidentHttpHandler} from './resident-http.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIST='select sector6_pilot_private.list_homes($1::uuid) as homes';
 const PUBLICATION='select sector6_pilot_private.read_publication($1::uuid,$2::uuid) as publication';
-export function createPilotReadService({projectUrl,publishableKey,db,checkSession,allowedOrigin,fetchImpl=globalThis.fetch,maxHomes=1}={}){
+export function createPilotReadService({projectUrl,publishableKey,db,checkSession,allowedOrigin,allowedOrigins,fetchImpl=globalThis.fetch,maxHomes=1}={}){
  // The trusted session checker must consult current server-side session state.
  // No fallback to token expiry or a successful /user response alone.
  if(typeof db?.query!=='function'||typeof checkSession!=='function'||maxHomes!==1)throw Error('INVALID_CONFIG');
@@ -55,5 +55,5 @@ export function createPilotReadService({projectUrl,publishableKey,db,checkSessio
   return {...p,payments:p.payments.map(({source_key,...row})=>row)};
  };
  // Receipts are deliberately disabled until original object access is validated.
- return createResidentHttpHandler({gateway,readPublication,allowedOrigin});
+ return createResidentHttpHandler({gateway,readPublication,allowedOrigin,allowedOrigins});
 }

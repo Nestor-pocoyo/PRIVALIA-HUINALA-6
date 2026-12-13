@@ -2,20 +2,28 @@
 // No listener or deployment by default. Accept only bearer tokens, never passwords or user IDs.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN=/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
-export function createResidentHttpHandler({gateway,readPublication,downloadReceipt,allowedOrigin}={}){
+export function createResidentHttpHandler({gateway,readPublication,downloadReceipt,allowedOrigin,allowedOrigins}={}){
  if(typeof gateway?.listHomes!=='function'||typeof readPublication!=='function')throw Error('INVALID_CONFIG');
  if(downloadReceipt!==undefined&&typeof downloadReceipt!=='function')throw Error('INVALID_CONFIG');
- if(allowedOrigin!==undefined){
-  let u;try{u=new URL(allowedOrigin)}catch{throw Error('INVALID_CONFIG')}
-  if(u.origin!==allowedOrigin||u.protocol!=='https:')throw Error('INVALID_CONFIG');
+ if(allowedOrigin!==undefined&&allowedOrigins!==undefined)throw Error('INVALID_CONFIG');
+ const configured=allowedOrigins===undefined?(allowedOrigin===undefined?[]:[allowedOrigin]):allowedOrigins;
+ if(!Array.isArray(configured)||configured.length>8)throw Error('INVALID_CONFIG');
+ const origins=new Set();
+ for(const value of configured){
+  if(typeof value!=='string'||origins.has(value))throw Error('INVALID_CONFIG');
+  if(value!=='capacitor://localhost'){
+   let u;try{u=new URL(value)}catch{throw Error('INVALID_CONFIG')}
+   if(u.origin!==value||u.protocol!=='https:')throw Error('INVALID_CONFIG');
+  }
+  origins.add(value);
  }
  return async function handle(req,res){
   const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store, max-age=0','Pragma':'no-cache','X-Content-Type-Options':'nosniff','Vary':'Origin, Authorization','Referrer-Policy':'no-referrer'};
   const send=(status,payload)=>{res.writeHead(status,headers);res.end(JSON.stringify(payload))};
   const origin=req.headers.origin;
   if(origin!==undefined){
-   if(!allowedOrigin||origin!==allowedOrigin){send(403,{error:'ACCESS_DENIED'});return}
-   headers['Access-Control-Allow-Origin']=allowedOrigin;
+   if(!origins.has(origin)){send(403,{error:'ACCESS_DENIED'});return}
+   headers['Access-Control-Allow-Origin']=origin;
   }
   const path=req.url||'';
   const match=path.match(/^\/v1\/resident\/homes\/([a-fA-F0-9-]{36})\/publication$/);
@@ -25,7 +33,7 @@ export function createResidentHttpHandler({gateway,readPublication,downloadRecei
   const list=!!(downloadReceipt&&typeof gateway.listEligibleReceipts==='function'&&listing&&UUID.test(listing[1]));
   const homes=path==='/v1/resident/homes';
   if(!homes&&!pdf&&!list&&(!match||!UUID.test(match[1]))){send(404,{error:'NOT_FOUND'});return}
-  if(req.method==='OPTIONS'&&origin===allowedOrigin&&allowedOrigin){
+  if(req.method==='OPTIONS'&&origin!==undefined&&origins.has(origin)){
    headers['Access-Control-Allow-Methods']='GET, OPTIONS';headers['Access-Control-Allow-Headers']='Authorization';res.writeHead(204,headers);res.end();return;
   }
   if(req.method!=='GET'){headers.Allow='GET, OPTIONS';send(405,{error:'METHOD_NOT_ALLOWED'});return}

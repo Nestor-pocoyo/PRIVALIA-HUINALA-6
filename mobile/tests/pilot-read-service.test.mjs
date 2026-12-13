@@ -6,9 +6,9 @@ const U='00000000-0000-4000-8000-000000000091',H='10000000-0000-4000-8000-000000
 const S='20000000-0000-4000-8000-000000000091';
 const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 const token=encode({alg:'HS256'})+'.'+encode({sub:U,session_id:S,role:'authenticated',exp:Math.floor(Date.now()/1000)+3600})+'.synthetic';
-async function fixture(t,{anonymous=false,session=true,sessionAfterQuery,authAfterQuery,homesAfterPublication,maxHomes=1,testToken=token,homes=[{id:H,street:'Synthetic',house_number:'A'}]}={}){
+async function fixture(t,{anonymous=false,session=true,sessionAfterQuery,authAfterQuery,homesAfterPublication,maxHomes=1,testToken=token,allowedOrigins,homes=[{id:H,street:'Synthetic',house_number:'A'}]}={}){
  const queries=[],requests=[],sessionChecks=[];
- const handler=createPilotReadService({projectUrl:'https://localci.supabase.co',publishableKey:'sb_publishable_synthetic123',allowedOrigin:'https://pilot.example.invalid',maxHomes,async checkSession({userId,sessionId}){
+ const handler=createPilotReadService({projectUrl:'https://localci.supabase.co',publishableKey:'sb_publishable_synthetic123',...(allowedOrigins?{allowedOrigins}:{allowedOrigin:'https://pilot.example.invalid'}),maxHomes,async checkSession({userId,sessionId}){
   sessionChecks.push([userId,sessionId]);assert.equal(userId,U);assert.equal(sessionId,S);if(session==='failure')throw Error('synthetic failure');return session;
  },async fetchImpl(url,opts){
   requests.push(url);assert.equal(url,'https://localci.supabase.co/auth/v1/user');assert.equal(opts.headers.Authorization,'Bearer '+testToken);
@@ -27,7 +27,7 @@ async function fixture(t,{anonymous=false,session=true,sessionAfterQuery,authAft
   return {rows:[{publication:args[1]===H?{home_id:H,published_at:'2026-12-10T00:00:00Z',monthly_status:{'2026-12':'Pagado'},payment_count:1,payments:[{source_key:'INTERNAL-REF',folio:'LAB',payment_date:'2026-12-02',cover_year:2026,cover_month:12,concept:'Mensualidad',amount:'340.00',status:'Aplicado',receipt_linked:true}]}:null}]};
  }}});
  const server=createServer(handler);await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>{server.closeAllConnections();return new Promise(r=>server.close(r))});
- const request=(path,headers={Authorization:'Bearer '+testToken})=>fetch('http://127.0.0.1:'+server.address().port+path,{headers});
+ const request=(path,headers={Authorization:'Bearer '+testToken},method='GET')=>fetch('http://127.0.0.1:'+server.address().port+path,{headers,method});
  return {request,queries,requests,sessionChecks};
 }
 test('pilot uses Auth and fixed SQL only; no REST schema exposure or internal provenance',async t=>{
@@ -38,6 +38,28 @@ test('pilot uses Auth and fixed SQL only; no REST schema exposure or internal pr
  assert.equal((await request('/v1/resident/homes/'+B+'/publication')).status,404);
  assert.equal((await request('/v1/resident/homes/'+H+'/receipts')).status,404);
  assert.equal(queries.length,4);assert.equal(requests.length,6);
+});
+
+test('explicit native origins work without bypassing session or dwelling isolation',async t=>{
+ const f=await fixture(t,{allowedOrigins:['capacitor://localhost','https://localhost']});
+ for(const origin of ['capacitor://localhost','https://localhost']){
+  const preflight=await f.request('/v1/resident/homes',{Origin:origin,'Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'authorization'},'OPTIONS');
+  assert.equal(preflight.status,204);assert.equal(preflight.headers.get('access-control-allow-origin'),origin);
+  assert.equal(preflight.headers.get('access-control-allow-credentials'),null);
+  assert.equal((await f.request('/v1/resident/homes',{Origin:origin})).status,401);
+  const ok=await f.request('/v1/resident/homes',{Origin:origin,Authorization:'Bearer '+token});
+  assert.equal(ok.status,200);assert.equal(ok.headers.get('access-control-allow-origin'),origin);
+  assert.equal((await f.request('/v1/resident/homes/'+B+'/publication',{Origin:origin,Authorization:'Bearer '+token})).status,404);
+ }
+ const before=f.queries.length;
+ for(const origin of ['null','capacitor://localhost.evil','https://localhost.evil','http://localhost']){
+  const denied=await f.request('/v1/resident/homes',{Origin:origin,Authorization:'Bearer '+token});
+  assert.equal(denied.status,403);assert.equal(denied.headers.get('access-control-allow-origin'),null);
+ }
+ assert.equal(f.queries.length,before);
+ const revoked=await fixture(t,{allowedOrigins:['capacitor://localhost'],session:false});
+ assert.equal((await revoked.request('/v1/resident/homes',{Origin:'capacitor://localhost',Authorization:'Bearer '+token})).status,401);
+ assert.equal(revoked.queries.length,0);
 });
 
 test('second Auth verification fails closed without disclosing provider details',async t=>{
