@@ -267,6 +267,25 @@ try{
   psql(`update sector6.memberships set active=true where home_id='${A}' and user_id='${u.id}';`);
   await first.signOut();assert.equal((await secureRequest(path,firstToken)).status,401);await second.signOut();
   console.log('PASS: real GoTrue, TLS PostgreSQL and restricted pilot runtime with account isolation and revocation');
+  // Full chain in one synthetic lab: native SDK -> GoTrue -> restricted TLS
+  // runtime -> authorized publication -> provider session revocation.
+  let nativeBearer;
+  const fullFetch=(input,opts={})=>{
+   const target=new URL(typeof input==='string'?input:input.url);
+   if(target.origin==='https://localci.supabase.co'&&target.pathname.startsWith('/auth/v1/'))return fetch(authBase+target.pathname.slice('/auth/v1/'.length)+target.search,opts);
+   if(target.origin==='https://pilot.example.invalid'){
+    nativeBearer=opts.headers.Authorization.slice('Bearer '.length);
+    return fetch('http://127.0.0.1:'+secureServer.address().port+target.pathname+target.search,{...opts,headers:{...opts.headers,Origin:'capacitor://localhost'}});
+   }
+   throw Error('UNEXPECTED_LOCAL_NATIVE_ROUTE');
+  };
+  const fullNative=createNativeResidentRuntime({capacitor:{isNativePlatform:()=>true,getPlatform:()=> 'ios'},createClient,projectUrl:'https://localci.supabase.co',publishableKey:publicKey,apiOrigin:'https://pilot.example.invalid',fetchImpl:fullFetch});
+  try{
+   assert.deepEqual((await fullNative.session.signIn(u.email,pw)).homes.map(h=>h.id),[A]);
+   assert.equal((await fullNative.session.selectHome(A)).publication.payments[0].amount_cents,8000);
+  }finally{await fullNative.close()}
+  assert.equal((await secureRequest(path,nativeBearer)).status,401);
+  console.log('PASS: real SDK to GoTrue to restricted TLS pilot publication and logout');
  }finally{secureServer.closeAllConnections();await new Promise(r=>secureServer.close(r));await secureRuntime.close()}
  const checkSession=createSqlSessionChecker({policy:'confirmed-no-extra-session-policies',db:{async query(sql,args){
   assert.equal(sql,'select sector6_session_private.session_exists($1::uuid,$2::uuid) as active');
