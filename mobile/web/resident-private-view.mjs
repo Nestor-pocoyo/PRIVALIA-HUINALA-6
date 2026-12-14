@@ -8,7 +8,7 @@ export function privateResidentView(sessionState,year){
  if(!Number.isInteger(year)||year<2000||year>2099)fail();
  const base={mode:'signed_out',home:null,homes:[],months:[],payments:[],publishedAt:null,balance:null};
  if(sessionState?.status!=='authenticated')return base;
- if(!Array.isArray(sessionState.homes)||sessionState.homes.length>100)fail();
+ if(!Array.isArray(sessionState.homes)||sessionState.homes.length>2)fail();
  const homes=sessionState.homes.map(h=>({id:h.id,label:text(h.street)+' '+text(h.house_number)}));
  if(new Set(homes.map(h=>h.id)).size!==homes.length)fail();
  const home=homes.find(h=>h.id===sessionState.selected)??null;

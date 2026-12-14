@@ -7,7 +7,7 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
  const d=root.ownerDocument;let generation=0,disposed=false,busy=false,receiptList=null,recoveryShown=false;
  const el=(tag,content,cls)=>{const n=d.createElement(tag);if(content!==undefined)n.textContent=content;if(cls)n.className=cls;return n};
  const button=(label,fn,cls='primary')=>{const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b};
- function render(message=''){
+ function render(message='',profile=false){
   if(disposed)return;
   root.replaceChildren();const main=el('main',undefined,'content');root.append(main);
   main.append(el('h1','Sector 6 · Mi vivienda'));
@@ -37,10 +37,21 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
    return;
   }
   main.append(button('Cerrar sesión',()=>void run(()=>session.signOut(),'La sesión local se cerró; no se confirmó el cierre remoto.'),'secondary'));
-  main.append(el('h2','Viviendas autorizadas'));
-  if(!view.homes.length)main.append(el('p','No hay una vivienda autorizada para esta cuenta.'));
-  for(const h of view.homes)main.append(button(h.label,()=>void run(()=>session.selectHome(h.id),'No fue posible consultar esta vivienda.','Consultando vivienda…'),'secondary'));
-  if(view.mode!=='publication')return;
+  if(view.mode==='choose_home'||profile){
+   receiptList=null;
+   if(profile)main.append(el('h2','Perfil'));
+   main.append(el('h2','Viviendas autorizadas'));
+   if(!view.homes.length)main.append(el('p','No hay una vivienda autorizada para esta cuenta.'));
+   for(const h of view.homes){
+    const current=h.id===view.home?.id;
+    const label=current?'Volver a '+h.label:profile?'Cambiar a '+h.label:h.label;
+    const choice=button(label,()=>void run(()=>session.selectHome(h.id),'No fue posible consultar esta vivienda.','Consultando vivienda…'),'secondary');
+    if(current)choice.setAttribute('aria-current','true');
+    main.append(choice);
+   }
+   return;
+  }
+  main.append(button('Perfil',()=>render('',true),'secondary'));
   main.append(el('h2',view.home.label),el('p','Última publicación: '+view.publishedAt),el('p','Información publicada por Tesorería; pendiente de conciliación. No se muestra un saldo calculado.','note'));
   main.append(button('Actualizar información',()=>void run(()=>session.selectHome(view.home.id),'No fue posible actualizar la vivienda.','Consultando vivienda…'),'secondary'));
   main.append(el('h2','Estado mensual · '+year));

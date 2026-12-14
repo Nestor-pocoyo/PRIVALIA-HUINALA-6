@@ -19,3 +19,8 @@ test('rejects cross-home or invalid publication',()=>{
  assert.throws(()=>privateResidentView({...state,publication:{...state.publication,home_id:'B'}},2026),/INVALID_PRIVATE_VIEW/);
  assert.throws(()=>privateResidentView({...state,publication:{...state.publication,payments:[{amount_cents:-1}]}},2026),/INVALID_PRIVATE_VIEW/);
 });
+
+test('private selector refuses a third linked home',()=>{
+ const homes=['A','B','C'].map(id=>({...home,id}));
+ assert.throws(()=>privateResidentView({...state,homes},2026),/INVALID_PRIVATE_VIEW/);
+});
