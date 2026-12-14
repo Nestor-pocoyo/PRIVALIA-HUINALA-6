@@ -31,14 +31,21 @@ try{
   };
   await page.goto('http://127.0.0.1:'+server.address().port+'/#receipts');
   await shot('02-welcome','Sector 6');
-  await page.getByRole('button',{name:'Comenzar',exact:true}).click();
+  await page.getByRole('button',{name:'Administración'}).click();
+  await shot('admin','Administración');
+  assert.equal(await page.locator('input').count(),0);
+  await page.getByText('Volver').click();
+  await page.getByRole('button',{name:'Configurar mi vivienda',exact:true}).click();
   await page.getByLabel('Calle',{exact:true}).selectOption('Orión');
   await page.getByLabel('Número de domicilio').selectOption('DEMO');
   await shot('03-access','Tu vivienda');
   await page.getByRole('button',{name:'Continuar',exact:true}).click();
   await shot('04-verification','Verifica tu acceso');
   await page.getByRole('button',{name:'Entrar a la demostración'}).click();
-  await shot('05-home','Mi vivienda');
+  await shot('05-home','Hola, residente');
+  assert.deepEqual(await page.locator('nav button').allTextContents(),['Vivienda','Pagos','Inicio','Recibos','Perfil']);
+  await page.getByText('Reportes mensuales',{exact:true}).click();
+  await shot('reports','Reportes mensuales');
   await page.getByRole('navigation').getByRole('button',{name:'Vivienda',exact:true}).click();
   await shot('06-status','Estado de vivienda');
   assert.equal(await page.locator('.month').count(),12);
@@ -59,6 +66,9 @@ try{
   }
   await page.getByRole('navigation').getByRole('button',{name:'Recibos',exact:true}).click();
   await shot('10-receipts','Comprobantes');
+  await page.getByRole('searchbox').fill('regularizacion');
+  assert.equal(await page.locator('.list li:visible').count(),1);
+  await page.getByRole('searchbox').fill('');
   assert.ok((await page.locator('.list').innerText()).includes('PDF no disponible'));
   await page.getByRole('button',{name:'Regularización',exact:true}).click();
   assert.equal(await page.locator('.list li').count(),1);
