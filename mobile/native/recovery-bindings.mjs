@@ -18,3 +18,12 @@ export function createMobileRecovery({projectUrl,publishableKey,redirectUrl,stor
 export function createMobileResident({projectUrl,publishableKey,apiOrigin}={}){
  return createNativeResidentRuntime({capacitor:Capacitor,createClient,projectUrl,publishableKey,apiOrigin});
 }
+
+import {mountPrivateResident} from '../web/resident-private-ui.mjs';
+import {startResidentShell} from './resident-shell.mjs';
+
+export function mountMobileResident(root,config){
+ return startResidentShell(root,config,{
+  resident:createMobileResident,recovery:createMobileRecovery,mount:mountPrivateResident
+ });
+}

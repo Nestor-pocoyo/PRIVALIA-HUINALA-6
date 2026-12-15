@@ -6,7 +6,8 @@ import {chromium} from 'playwright';
 const root=new URL('../web/',import.meta.url);
 const modules=new Set(['/resident-private-ui.mjs','/resident-private-view.mjs']);
 const server=createServer(async(req,res)=>{
- if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'}).end('<!doctype html><meta charset="utf-8"><div id="app"></div>');return}
+ if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'}).end('<!doctype html><html lang="es" data-theme="dark"><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="app" class="app"></div>');return}
+ if(req.url==='/app.css'){res.writeHead(200,{'Content-Type':'text/css'}).end(await readFile(new URL('app.css',root)));return}
  if(!modules.has(req.url)){res.writeHead(404).end();return}
  res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store'}).end(await readFile(new URL(req.url.slice(1),root)));
 });
@@ -24,6 +25,12 @@ try{
    async downloadReceipt(){throw Error('UNAVAILABLE')},async signOut(){s=empty()}};
   window.privatePilot=mountPrivateResident(document.getElementById('app'),{session,year:2026});
  });
+ await page.getByRole('button',{name:'Mostrar contraseña'}).click();
+ await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ assert.equal(await page.getByLabel('Contraseña',{exact:true}).getAttribute('type'),'text');
+ await page.getByRole('button',{name:'Ocultar contraseña'}).click();
+ assert.equal(await page.getByLabel('Contraseña',{exact:true}).getAttribute('type'),'password');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.getByLabel('Correo electrónico').fill('synthetic@example.invalid');await page.getByLabel('Contraseña').fill('wrong');await page.getByRole('button',{name:'Iniciar sesión'}).click();
  await page.getByText('No fue posible iniciar sesión.').waitFor();
  await page.getByLabel('Correo electrónico').fill('synthetic@example.invalid');await page.getByLabel('Contraseña').fill('synthetic-only');await page.getByRole('button',{name:'Iniciar sesión'}).click();
