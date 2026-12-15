@@ -29,7 +29,6 @@
 .community p{margin:0 16px 14px;font-size:.87rem;color:var(--muted)}
 .actions{grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0 16px;gap:10px}
 .actions button{position:relative;align-items:flex-start;text-align:left;padding:12px 26px 12px 13px;gap:5px;font-size:.88rem}
-.actions button:last-child{grid-column:1/-1;flex-direction:row;align-items:center;gap:10px}
 .actions .glyph,.row .glyph{background:transparent;border:0;width:26px;height:26px}
 .actions .chevron{position:absolute;right:8px;top:calc(50% - 9px);width:16px}
 .nav{border:1px solid var(--line);border-radius:24px 24px 0 0;padding:9px 4px 6px;box-shadow:0 -6px 24px #140b041a}
@@ -51,3 +50,62 @@
  #search-receipts{transition:border-radius .2s}
  @keyframes select-icon{from{transform:scale(.8)}60%{transform:scale(1.12)}to{transform:scale(1)}}
 }
+
+/* Privalia Huinalá · navegación residencial */
+:root {--glass:linear-gradient(145deg,#fff9,#fff6);--rim:#fff9;--dock:#fff9eeed}
+:root[data-theme=dark] {
+ --bg:#1b130f;--surface:#362922;--line:#ffdebd26;--muted:#ebdace;--accent:#ffcb89;
+ --glass:linear-gradient(148deg,#c69d7f40,#765c4c38 72%,#deb08d24);
+ --rim:#ffe6ce36;--dock:#38281eeb;--shadow:0 7px 18px #11090024;
+}
+:root[data-theme=dark] .app{
+ background:radial-gradient(ellipse 96% 390px at 36% 0,#594438 0,transparent 95%),
+ radial-gradient(ellipse at right bottom,#34261e,transparent 65%),#1b140f;background-attachment:fixed
+}
+@media(prefers-color-scheme:dark){
+ :root:not([data-theme]){--glass:linear-gradient(145deg,#c69d7f40,#765c4c38);--rim:#ffe6ce36;--dock:#38281eeb}
+}
+.app .content{padding:clamp(20px,5vh,44px) 4% 48px}
+.app .view-home{padding-top:14px}
+h1,h2,.amount,.row-main strong,.row-end,.nav button{font-weight:500;letter-spacing:-.025em}
+h1{font-size:2rem}.heading{gap:4px;margin-bottom:20px}.heading p{font-size:.94rem}
+.mast{display:grid;place-items:center;position:relative;margin-bottom:10px}
+.mast .icon-button{position:absolute;right:0;background:var(--glass)}
+.mast .logo-frame.small{margin:0;width:120px;height:66px;background:transparent;box-shadow:none;padding:0;overflow:visible}
+.mast .official-logo{width:82px;height:82px;margin-top:-8px}
+:root[data-theme=dark] .mast .official-logo{filter:invert(1) sepia(.3)}
+.mast .logo-fallback{color:var(--ink)}
+.community,.actions button,.card,.list,.hero.balance,.month,.view-receipts li{
+ background:var(--glass);border:1px solid var(--line);border-top-color:var(--rim);
+ border-radius:21px;box-shadow:inset 0 1px #ffffff09,var(--shadow);backdrop-filter:blur(14px)
+}
+.community{display:flex;align-items:end;position:relative;isolation:isolate;min-height:clamp(210px,30vh,320px);color:white;padding:18px;gap:10px}
+.community .gate,.community:before{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.community .gate{object-fit:cover;height:76%}
+.community:before{content:"";z-index:-1;background:linear-gradient(transparent 42%,#452917a1 67%,#352115 76%)}
+.community h2{margin:0 0 3px;font-size:1.43rem}.community p{margin:0;color:#fff6ed;line-height:1.25}
+.community button{border:none;display:grid;place-items:center;border-radius:50%;background:#f3d5b9;color:#301e12;min-width:40px;min-height:40px}
+.actions button{min-height:88px;font-size:.97rem;justify-content:center;padding-left:16px}
+.actions .icon:not(.chevron),.row .glyph .icon{width:24px;height:24px}
+.actions+h2,.community+h2{margin-top:14px}
+.nav{background:var(--dock);border-top-color:var(--rim);padding:7px 3px;border-radius:26px 26px 0 0;backdrop-filter:blur(24px)}
+.nav button{font-size:.76rem;justify-self:center;width:100%;max-width:64px}
+.nav button[aria-current=page]:not([data-go=home]),.nav button[data-go=home][aria-current] .nav-icon{background:linear-gradient(155deg,#f5cba3,#b1774e);color:#241409;box-shadow:inset 0 1px #fff8,0 5px 16px #10050045}
+.nav button[data-go=home] .nav-icon{top:-31px;background:var(--surface);box-shadow:0 0 0 5px var(--bg)}
+.balance{display:flex;align-items:center;gap:8px;justify-content:space-between;color:var(--ink);padding:18px;flex-wrap:wrap-reverse}
+.balance>div:last-child{flex:1 1 145px}.balance .amount{display:block;font-size:clamp(1.42rem,6vw,2rem);margin:10px 0;overflow-wrap:anywhere}
+.balance span,.balance small{color:var(--muted);font-size:.86rem}.balance:after{display:none}
+.coverage{order:2;position:relative;width:clamp(88px,27vw,124px);aspect-ratio:1;display:grid;place-content:center;text-align:center}
+.coverage svg{position:absolute;inset:0;transform:rotate(-90deg);fill:none;stroke:#a66d8b88;stroke-width:9}
+.coverage circle+circle{stroke:var(--accent)}.coverage strong{font-size:1.3rem;font-weight:500}.coverage small{font-size:.69rem}
+.view-status .gate{margin:0 -4.35% -22px;width:108.7%;border-radius:0;mask-image:linear-gradient(transparent,black 17%,black 75%,transparent)}
+.view-status .list{margin-bottom:12px}.view-status .list:first-of-type .row{min-height:78px}
+.view-payments .primary{border-radius:30px;min-height:54px}
+:root[data-theme=dark] .view-payments .primary{background:linear-gradient(115deg,#f5ddc6,#dcb99c)}
+.view-receipts .list{background:none;box-shadow:none;border:0;backdrop-filter:none}
+.view-receipts .list li{margin:0 0 12px}.view-receipts .row{min-height:82px}
+.row-main strong,.row-end{font-size:.95rem}.row-main small{font-size:.81rem}
+.view-profile .list:first-of-type .row{min-height:92px}.view-profile .list:first-of-type .glyph{width:56px;height:56px;background:var(--glass);border-radius:50%}
+.view-profile [data-action=logout]{background:#78485f99}
+:root[data-theme=light] .view-profile [data-action=logout]{background:#e7cbd5}
+@media(prefers-color-scheme:dark){:root:not([data-theme]) .mast .official-logo{filter:invert(1) sepia(.3)}}
