@@ -133,3 +133,11 @@
 .private-resident .month-grid{list-style:none;padding:0}
 .private-resident .card small{display:block;margin-top:6px}
 .private-resident [aria-current=true]{border-color:var(--accent)}
+.private-resident .account{margin:16px 0}
+.private-resident .account strong{font-size:1.55rem}
+.private-resident .account .text-button{margin:0;color:inherit}
+.private-resident .account .kv>div{min-width:0;flex:1 1 140px}
+.private-resident .card strong{line-height:1.5}
+.private-resident .month{min-width:0;align-content:center}
+.private-resident h1:focus{outline:none}
+.private-resident+nav{position:sticky}

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {mountPrivateResident} from '../web/resident-private-ui.mjs';
 
 test('profile hides prior receipts and payments during a switch and after revocation',async t=>{
- const doc={addEventListener(){},removeEventListener(){},createElement(tag){
-  return {tag,ownerDocument:doc,children:[],append(...nodes){this.children.push(...nodes)},
+ const doc={defaultView:{scrollTo(){}},createElementNS(namespaceURI,tag){return {...this.createElement(tag),namespaceURI}},addEventListener(){},removeEventListener(){},createElement(tag){
+  return {tag,ownerDocument:doc,children:[],classList:{add(){}},focus(){},
+   querySelector(selector){return walk(this).find(n=>n.tag===selector)},append(...nodes){this.children.push(...nodes)},
    replaceChildren(...nodes){this.children=nodes},setAttribute(k,v){this[k]=v},
    addEventListener(k,fn){this[k]=fn}};
  }};
@@ -12,7 +13,7 @@ test('profile hides prior receipts and payments during a switch and after revoca
  const walk=node=>[node,...node.children.flatMap(walk)];
  const texts=()=>walk(root).map(n=>n.textContent).join(' ');
  const click=name=>{
-  const button=walk(root).find(n=>n.tag==='button'&&n.textContent===name);
+  const button=walk(root).find(n=>n.tag==='button'&&walk(n).some(child=>child.textContent===name));
   assert.ok(button,name);
   button.click();
  };

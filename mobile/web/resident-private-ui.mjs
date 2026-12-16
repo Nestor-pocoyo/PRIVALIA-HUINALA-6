@@ -7,7 +7,37 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
  const d=root.ownerDocument;let generation=0,disposed=false,busy=false,receiptList=null,recoveryShown=false;
  const el=(tag,content,cls)=>{const n=d.createElement(tag);if(content!==undefined)n.textContent=content;if(cls)n.className=cls;return n};
  const button=(label,fn,cls='primary')=>{const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b};
- function render(message='',profile=false){
+ const tabs=[
+  ['status','Vivienda','M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z'],
+  ['payments','Pagos','M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 9h18M7 14h4'],
+  ['home','Inicio','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
+  ['receipts','Recibos','M6 3h9l4 4v14H6zM15 3v5h4M9 12h7m-7 4h7'],
+  ['profile','Perfil','M15.5 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M5 21v-3a7 7 0 0 1 14 0v3']
+ ];
+ let tab='home',masked=false;
+ function switchTab(key){
+  if(disposed||busy)return;
+  tab=key;render();
+  const title=root.querySelector('h1');
+  if(title){title.tabIndex=-1;title.focus({preventScroll:true});d.defaultView.scrollTo(0,0)}
+ }
+ function navigation(){
+  const nav=el('nav',undefined,'nav');
+  nav.setAttribute('aria-label','Navegación principal');
+  for(const [key,label,path] of tabs){
+   const item=button('',()=>switchTab(key),'private-tab');
+   const icon=el('span',undefined,'nav-icon');
+   const svg=d.createElementNS('http://www.w3.org/2000/svg','svg');
+   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('class','icon');
+   const shape=d.createElementNS(svg.namespaceURI,'path');shape.setAttribute('d',path);
+   svg.append(shape);icon.append(svg);item.append(icon,el('span',label));
+   if(tab===key)item.setAttribute('aria-current','page');
+   nav.append(item);
+  }
+  root.append(nav);
+ }
+ function render(message=''){
+
   if(disposed)return;
   root.replaceChildren();const main=el('main',undefined,'content private-resident');root.append(main);
   main.append(el('h1','Sector 6 · Mi vivienda'));
@@ -26,6 +56,7 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
   const view=privateResidentView(session.state(),year);
   if(view.mode!=='publication'||receiptList?.home!==view.home?.id)receiptList=null;
   if(view.mode==='signed_out'){
+   tab='home';masked=false;
    main.append(el('p','Entra con tu cuenta para consultar tus viviendas autorizadas.','muted'));
    const form=el('form'),email=el('input'),password=el('input');
    const label1=el('label','Correo electrónico'),label2=el('label','Contraseña');
@@ -42,32 +73,70 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
    if(recovery)main.append(button('Recuperar contraseña',()=>{if(!email.reportValidity())return;const value=email.value;void run(()=>recovery.request(value),'No fue posible solicitar la recuperación.','Solicitando recuperación…','Si existe una cuenta, recibirás instrucciones.');},'secondary'));
    return;
   }
-  main.append(button('Cerrar sesión',()=>void run(()=>session.signOut(),'La sesión local se cerró; no se confirmó el cierre remoto.'),'secondary'));
+  const logout=button('Cerrar sesión',()=>void run(()=>session.signOut(),'La sesión local se cerró, pero no se confirmó el cierre remoto.'),'secondary');
+  if(view.mode==='publication'){
+   navigation();
+   main.querySelector('h1').textContent=tabs.find(([key])=>key===tab)[1];
+   main.classList.add('private-'+tab);
+  }else tab='home';
+  const profile=tab==='profile';
   if(view.mode==='choose_home'||profile){
    receiptList=null;
-   if(profile)main.append(el('h2','Perfil'));
    main.append(el('h2','Viviendas autorizadas'));
    if(!view.homes.length)main.append(el('p','No hay una vivienda autorizada para esta cuenta.'));
    for(const h of view.homes){
     const current=h.id===view.home?.id;
     const label=current?'Volver a '+h.label:profile?'Cambiar a '+h.label:h.label;
-    const choice=button(label,()=>void run(()=>session.selectHome(h.id),'No fue posible consultar esta vivienda.','Consultando vivienda…'),'secondary');
+    const choice=button(label,()=>{
+     tab='home';
+     void run(()=>session.selectHome(h.id),'No fue posible consultar esta vivienda.','Consultando vivienda…');
+    },'secondary');
     if(current)choice.setAttribute('aria-current','true');
     main.append(choice);
    }
+   main.append(logout);
    return;
   }
-  main.append(button('Perfil',()=>render('',true),'secondary'));
-  main.append(el('h2',view.home.label),el('p','Última publicación: '+view.publishedAt),el('p','Información publicada por Tesorería; pendiente de conciliación. No se muestra un saldo calculado.','note'));
-  main.append(button('Actualizar información',()=>void run(()=>session.selectHome(view.home.id),'No fue posible actualizar la vivienda.','Consultando vivienda…'),'secondary'));
-  main.append(el('h2','Estado mensual · '+year));
-  const months=el('ul',undefined,'month-grid');for(const m of view.months)months.append(el('li',m.month+' · '+m.status,'month'));main.append(months);
-  main.append(el('h2','Movimientos publicados'));
-  if(!view.payments.length)main.append(el('p','No hay movimientos publicados.'));
-  for(const p of view.payments){const row=el('section',undefined,'card');row.append(el('strong',p.concept+' · '+p.amount),el('p',p.date+' · '+p.period),el('p',p.status),el('small',p.receipt));main.append(row)}
-  if(typeof session.listReceipts==='function'&&typeof session.downloadReceipt==='function'){
+  const home=tab==='home';
+  if(tab!=='receipts')receiptList=null;
+  if(home){
+   const card=el('section',undefined,'account');
+   const head=el('div',undefined,'kv');
+   head.append(el('b','Cuenta residencial'),button(masked?'Mostrar importes':'Ocultar importes',()=>{
+    masked=!masked;render();root.querySelector('.account button')?.focus({preventScroll:true});
+   },'text-button'));
+   const body=el('div',undefined,'kv'),address=el('div');
+   address.append(el('small','Vivienda seleccionada'),el('strong',view.home.label));
+   body.append(address,button('Ver pagos',()=>switchTab('payments'),'account-link'));
+   card.append(head,body,el('small','Saldo pendiente de conciliación'));
+   main.append(card);
+  }else main.append(el('h2',view.home.label));
+  if(home||tab==='status'){
+   main.append(el('p','Última publicación: '+new Intl.DateTimeFormat('es-MX',{dateStyle:'medium',timeZone:'America/Monterrey'}).format(new Date(view.publishedAt)),'muted'));
+   main.append(el('p','Información publicada por Tesorería, pendiente de conciliación. No se muestra un saldo calculado.','note'));
+   main.append(button('Actualizar información',()=>void run(()=>session.selectHome(view.home.id),'No fue posible actualizar la vivienda.','Consultando vivienda…'),'secondary'));
+  }
+  if(tab==='status'){
+   main.append(el('h2','Estado mensual · '+year));
+   const months=el('ul',undefined,'month-grid');
+   for(const m of view.months)months.append(el('li',m.month+' · '+m.status,'month'));
+   main.append(months);
+  }
+  if(home||tab==='payments'){
+   main.append(el('h2','Movimientos publicados'));
+   if(!view.payments.length)main.append(el('p','No hay movimientos publicados.'));
+   for(const p of home?view.payments.slice(0,3):view.payments){
+    const row=el('section',undefined,'card');
+    row.append(el('strong',p.concept+' · '+(masked?'••••':p.amount)),el('p',p.date+' · '+p.period),el('p',p.status),el('small',p.receipt));
+    main.append(row);
+   }
+  }
+  if(tab==='receipts'&&(typeof session.listReceipts!=='function'||typeof session.downloadReceipt!=='function')){
+   main.append(el('p','La consulta de comprobantes no está disponible.','note'));
+  }
+  if((home||tab==='receipts')&&typeof session.listReceipts==='function'&&typeof session.downloadReceipt==='function'){
    main.append(el('h2','Comprobantes'));
-   main.append(button('Consultar comprobantes',()=>void run(async()=>{const current=generation;const rows=await session.listReceipts();if(current===generation&&!disposed)receiptList={home:view.home.id,rows}},'No fue posible consultar los comprobantes.','Consultando comprobantes…'),'secondary'));
+   main.append(button('Consultar comprobantes',()=>{tab='receipts';void run(async()=>{const current=generation;const rows=await session.listReceipts();if(current===generation&&!disposed)receiptList={home:view.home.id,rows}},'No fue posible consultar los comprobantes.','Consultando comprobantes…')},'secondary'));
    if(receiptList){
     if(!receiptList.rows.length)main.append(el('p','No hay comprobantes elegibles.'));
     for(const r of receiptList.rows){
@@ -84,6 +153,7 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
     }
    }
   }
+  if(home||tab==='receipts')main.append(logout);
  }
  function clearForPending(label){receiptList=null;root.replaceChildren(el('p',label,'note'));root.append(button('Cerrar sesión',()=>void run(()=>session.signOut(),'La sesión local se cerró; no se confirmó el cierre remoto.'),'secondary'))}
  async function run(action,errorMessage,label='Verificando sesión…',successMessage=''){

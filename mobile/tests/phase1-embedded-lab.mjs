@@ -1,5 +1,6 @@
 // Optional disposable synthetic lab: Auth is simulated; PostgreSQL is embedded.
 // PGLITE_ENTRY points to an already installed @electric-sql/pglite@0.3.14 index.js.
+import {createResidentSession} from '../web/resident-session.mjs';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {createServer} from 'node:http';
@@ -46,6 +47,49 @@ try{
   const result=await publication.json();
   assert.equal(result.source_status,'published_not_reconciled');assert.equal(result.payments[0].amount_cents,8000);
   assert.equal(result.payments[0].source_key,undefined);assert.equal(JSON.stringify(result).includes('PRIVATE'),false);
+  // Disposable in-memory DB only. Keep the original one-home pilot unchanged.
+  const second='10000000-0000-4000-8000-000000000602';
+  await db.exec('reset role; begin');
+  await db.exec(await script(new URL('014_membership_limits_lab.sql',root)));
+  await db.exec(`
+   alter table sector6_pilot_private.pilot_home drop column singleton;
+   alter table sector6_pilot_private.pilot_home add column slot smallint not null default 1 primary key check(slot in (1,2));
+  `);
+  await db.query('insert into sector6.homes(id,street,house_number) values ($1,$2,$3)',[second,'Synthetic','B']);
+  await db.query('insert into sector6.memberships(home_id,user_id,active,home_slot,user_slot) values ($1,$2,true,1,2)',[second,a]);
+  await db.query('insert into sector6.home_source_refs values ($1,$2)',['LAB-PHASE1-B',second]);
+  await db.query('insert into public.dwellings(home_code,monthly_status,updated_at) values ($1,$2,now())',['LAB-PHASE1-B',{'2026-12':'Pagado'}]);
+  await db.query('insert into public.payment_records(source_key,home_code,folio,payment_date,cover_year,cover_month,concept,amount,status) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)',['SYNTHETIC-B','LAB-PHASE1-B','LAB-B','2026-12-03',2026,12,'Mensualidad',340,'Aplicado']);
+  await db.query('insert into sector6_pilot_private.pilot_home(home_id,slot) values ($1,2)',[second]);
+  await db.query('insert into sector6_pilot_private.scope(home_id,user_id) values ($1,$2)',[second,a]);
+  await db.exec('commit; set role sector6_pilot_server');
+  const dual=createServer(createPilotReadService({projectUrl:'https://localci.supabase.co',publishableKey:'sb_publishable_synthetic123',db:readonly,checkSession,maxHomes:2,
+   fetchImpl:async()=>Response.json({id:a,role:'authenticated',is_anonymous:false})}));
+  await new Promise(resolve=>dual.listen(0,'127.0.0.1',resolve));
+  try{
+   const origin='http://127.0.0.1:'+dual.address().port;
+   const session=createResidentSession({
+    auth:{async signInWithPassword(){return {data:{session:{access_token:token,expires_at:Math.floor(Date.now()/1000)+300}}}},async signOut(){}},
+    request:(path,options)=>fetch(origin+path,options)
+   });
+   const login=await session.signIn('synthetic@example.invalid','synthetic-only');
+   assert.deepEqual(login.homes.map(row=>row.id),[h,second]);
+   for(const [id,amount] of [[h,8000],[second,34000],[h,8000]]){
+    const state=await session.selectHome(id);
+    assert.equal(state.publication.home_id,id);
+    assert.deepEqual(state.publication.payments.map(row=>row.amount_cents),[amount]);
+   }
+   await db.exec('reset role');
+   await db.query('delete from sector6_pilot_private.scope where home_id=$1 and user_id=$2',[h,a]);
+   await db.exec('set role sector6_pilot_server');
+   await assert.rejects(session.selectHome(h),/HOME_UNAVAILABLE/);
+   assert.equal(session.state().publication,null);
+   assert.deepEqual(session.state().homes.map(row=>row.id),[second]);
+   assert.equal((await session.selectHome(second)).publication.home_id,second);
+   await session.signOut();
+   assert.equal(session.state().publication,null);
+   console.log('PASS two-home SQL + HTTP + resident session, explicit grant removal and logout');
+  }finally{dual.closeAllConnections();await new Promise(resolve=>dual.close(resolve))}
   await db.exec('reset role');await db.query('delete from auth.sessions where id=$1',[s]);await db.exec('set role sector6_pilot_server');
   assert.equal((await request('/v1/resident/homes')).status,401);
   console.log('PASS HTTP + restricted session checker + synthetic publication + revocation');

@@ -22,9 +22,13 @@ try{
   const publication={home_id:'A',source_status:'published_not_reconciled',published_at:'2026-12-10T00:00:00Z',monthly_status:{'2026-01':'Pagado'},payments:[{amount_cents:8000,concept:'<img src=x onerror=alert(1)>',status:'Aplicado',receipt_availability:'unchecked'}]};
   const session={state:()=>structuredClone(s),async signIn(email,password){if(password!=='synthetic-only')throw Error('AUTH_REQUIRED');s={...empty(),status:'authenticated',homes:[home,{...home,id:'B',house_number:'B'}]}},async selectHome(id){if(!['A','B'].includes(id))throw Error('HOME_UNAVAILABLE');await new Promise(r=>{release=r;setTimeout(r,30)});if(s.status!=='authenticated')throw Error('SESSION_CHANGED');s.selected=id;s.publication=id==='A'?publication:{...publication,home_id:'B',monthly_status:{'2026-01':'Pendiente'},payments:[]}},
    async listReceipts(){return [{id:'1',folio:'LAB-'+s.selected}]},
-   async downloadReceipt(){throw Error('UNAVAILABLE')},async signOut(){s=empty()}};
+   async downloadReceipt(id){
+    if(s.selected!=='A'||id!=='1')throw Error('UNAVAILABLE');
+    return new TextEncoder().encode('%PDF-1.4 LAB-A');
+   },async signOut(){s=empty()}};
   window.privatePilot=mountPrivateResident(document.getElementById('app'),{session,year:2026});
  });
+ page.setDefaultTimeout(5000);
  await page.getByRole('button',{name:'Mostrar contraseña'}).click();
  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
  assert.equal(await page.getByLabel('Contraseña',{exact:true}).getAttribute('type'),'text');
@@ -34,12 +38,37 @@ try{
  await page.getByLabel('Correo electrónico').fill('synthetic@example.invalid');await page.getByLabel('Contraseña').fill('wrong');await page.getByRole('button',{name:'Iniciar sesión'}).click();
  await page.getByText('No fue posible iniciar sesión.').waitFor();
  await page.getByLabel('Correo electrónico').fill('synthetic@example.invalid');await page.getByLabel('Contraseña').fill('synthetic-only');await page.getByRole('button',{name:'Iniciar sesión'}).click();
- await page.getByRole('button',{name:'Ficticia A'}).click();await page.getByText('Enero · Pagado').waitFor();
+ await page.getByRole('button',{name:'Ficticia A'}).click();
+ await page.locator('nav').waitFor();
+ const click=name=>page.getByRole('button',{name,exact:true}).click();
+ assert.deepEqual(await page.locator('nav button').allTextContents(),['Vivienda','Pagos','Inicio','Recibos','Perfil']);
+ for(const width of [320,390,430]){
+  await page.setViewportSize({width,height:780});
+  for(const label of ['Vivienda','Pagos','Recibos','Perfil','Inicio']){
+   await click(label);
+   assert.equal(await page.locator('nav [aria-current=page]').textContent(),label);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),label+' '+width);
+  }
+ }
+ await click('Vivienda');
+ await page.getByText('Enero · Pagado').waitFor();
+ assert.equal(await page.locator('.month').count(),12);
+ await click('Inicio');
  await page.getByText(/<img src=x onerror=alert/).waitFor();assert.equal(await page.locator('img').count(),0);
  await page.getByText(/No se muestra un saldo calculado/).waitFor();await page.getByText(/pendiente de validación/).waitFor();
- const click=name=>page.getByRole('button',{name,exact:true}).click();
+ await click('Ocultar importes');
+ await click('Pagos');
+ assert.equal(await page.getByText(/80\.00/).count(),0);
+ await click('Inicio');
+ await click('Mostrar importes');
+ await click('Ver pagos');
+ await page.getByText(/80\.00/).waitFor();
+ await click('Recibos');
  await click('Consultar comprobantes');
  await page.getByText('Folio LAB-A').waitFor();
+ const [download]=await Promise.all([page.waitForEvent('download'),click('Descargar PDF · LAB-A')]);
+ assert.equal(await readFile(await download.path(),'utf8'),'%PDF-1.4 LAB-A');
+ await download.delete();
  await click('Perfil');
  await page.getByText('Viviendas autorizadas').waitFor();
  assert.equal(await page.locator('[aria-current=true]').textContent(),'Volver a Ficticia A');
@@ -48,15 +77,22 @@ try{
  };
  await assertCleared();
  await click('Cambiar a Ficticia B');
+ await click('Vivienda');
  await page.getByText('Enero · Pendiente').waitFor();
+ await click('Inicio');
  await page.getByText('No hay movimientos publicados.').waitFor();
  await click('Consultar comprobantes');
  await page.getByText('Folio LAB-B').waitFor();
+ await click('Descargar PDF · LAB-B');
+ await page.getByText(/El comprobante no está disponible/).waitFor();
+ assert.equal(await page.getByText('Folio LAB-B').count(),0);
  await assertCleared();
  await click('Perfil');
  await click('Cambiar a Ficticia A');
+ await click('Vivienda');
  await page.getByText('Enero · Pagado').waitFor();
  assert.equal(await page.getByText(/LAB-B|Enero · Pendiente/).count(),0);
+ await click('Perfil');
  await page.getByRole('button',{name:'Cerrar sesión'}).click();await page.getByLabel('Contraseña').waitFor();assert.equal(await page.getByText('Enero · Pagado').count(),0);
  assert.deepEqual(errors,[]);await page.evaluate(()=>window.privatePilot.dispose());
  console.log('PASS: private UI login, authorized household, text-only rendering, no fabricated balance, logout');
