@@ -46,6 +46,10 @@ export function reconcileHomePublication({home,sourceRows,publishedRows}={}){
 // of an unresolved source status. No missing month becomes a charge automatically.
 export function reviewMonthlyEvidence({year,control,published,confirmedFullMonths=[]}={}){
  if(!validYear(year)||!Array.isArray(control)||control.length!==12||!Array.isArray(published)||published.length!==12||!Array.isArray(confirmedFullMonths)||confirmedFullMonths.some(m=>!validMonth(m)))fail('INVALID_MONTHS');
+ // Array.map skips holes. Require explicit evidence on both sides for every month.
+ for(let i=0;i<12;i++){
+  if(!Object.hasOwn(control,i)||!Object.hasOwn(published,i))fail('INVALID_MONTHS');
+ }
  const full=new Set(confirmedFullMonths);
  return control.map((raw,i)=>{
   const s=normalized(raw).toUpperCase(),p=published[i];

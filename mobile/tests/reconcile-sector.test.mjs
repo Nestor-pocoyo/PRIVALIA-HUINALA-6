@@ -32,3 +32,15 @@ test('monthly conflicts remain unresolved even when financial movements match',(
  data.control[0]='PAGADO';
  const s=assessHomeReconciliation(data);assert.equal(s.status,'evidence_matched');assert.equal(s.balances_verified,false);
 });
+
+test('an absent slot on either side cannot certify annual evidence',()=>{
+ const data={home:'LAB-A',year:2026,sourceRows:[],publishedRows:[],control:Array(12).fill('Pagado'),publishedMonths:Array(12).fill('Pagado')};
+ assert.equal(assessHomeReconciliation(data).status,'evidence_matched');
+ for(const field of ['control','publishedMonths']){
+  for(let month=0;month<12;month++){
+   const sample=structuredClone(data);
+   delete sample[field][month];
+   assert.throws(()=>assessHomeReconciliation(sample),{message:'INVALID_MONTHS'});
+  }
+ }
+});
