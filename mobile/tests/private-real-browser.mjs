@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {chromium} from 'playwright';
 const web=new URL('../web/',import.meta.url);
-const files=new Set(['resident-private-runtime.mjs','resident-private-ui.mjs','resident-private-view.mjs','resident-session.mjs','app.css']);
+const files=new Set(['resident-private-runtime.mjs','resident-private-ui.mjs','resident-private-view.mjs','monthly-detail.mjs','resident-session.mjs','app.css']);
 export async function checkPrivateBrowser({auth,request,users,password,pdfBytes}){
  const server=createServer(async(req,res)=>{
   try{

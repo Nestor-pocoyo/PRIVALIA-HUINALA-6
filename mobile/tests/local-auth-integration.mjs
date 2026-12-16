@@ -203,6 +203,10 @@ try{
  const viewA=privateResidentView(sa.state(),2026),viewB=privateResidentView(sb.state(),2026);
  assert.equal(viewA.home.id,A);assert.equal(viewB.home.id,B);
  assert.equal(viewA.payments[0].amount,'$80.00');assert.equal(viewB.payments[0].amount,'$340.00');
+ assert.equal(viewA.months[0].detail.historical,'$340.00');
+ assert.equal(viewA.months[1].detail.remaining,'$260.00');
+ assert.equal(viewA.months[2].detail,undefined);
+ assert.ok(viewB.months.every(m=>!m.detail));
  assert.equal(viewA.balance,null);assert.equal(viewB.balance,null);
  assert.match(viewA.payments[0].receipt,/pendiente de validación/);
  const accessA=authA.getToken();

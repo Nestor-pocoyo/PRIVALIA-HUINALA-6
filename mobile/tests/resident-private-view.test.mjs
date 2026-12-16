@@ -24,3 +24,24 @@ test('private selector refuses a third linked home',()=>{
  const homes=['A','B','C'].map(id=>({...home,id}));
  assert.throws(()=>privateResidentView({...state,homes},2026),/INVALID_PRIVATE_VIEW/);
 });
+
+const partial={home_id:'A',period:'2026-02-01',amount_cents:34000,applied_cents:8000,historical_coverage_cents:0,outstanding_cents:26000,coverage_status:'partial_payment'};
+const display=rows=>privateResidentView({...state,publication:{...state.publication,monthly_details:rows}},2026);
+test('monthly detail separates cash, historical coverage and remaining amount without deriving full debt',()=>{
+ const v=display([{...partial,coverage_status:'partial_mixed',historical_coverage_cents:10000,outstanding_cents:16000}]);
+ assert.deepEqual(v.months[1].detail,{charge:'$340.00',applied:'$80.00',historical:'$100.00',remaining:'$160.00'});
+ assert.equal(v.months[2].status,'Sin dato');
+ assert.equal(v.balance,null);
+});
+test('duplicates, conflicting portal data and incorrect arithmetic suppress affected monthly amounts',()=>{
+ for(const rows of [[partial,partial],[{...partial,period:'2026-01-01'}],[{...partial,outstanding_cents:0}],[{...partial,period:'2026-03-01'}],[{...partial,period:null,coverage_status:'review'}]]){
+  const v=display(rows);
+  assert.equal(v.reviewRequired,true);
+  assert.ok(v.months.every(m=>!m.detail));
+  assert.equal(v.balance,null);
+ }
+});
+test('monthly detail rejects foreign homes and ignores other years',()=>{
+ assert.throws(()=>display([{...partial,home_id:'B'}]),/INVALID_PRIVATE_VIEW/);
+ assert.ok(display([{...partial,period:'2025-02-01'}]).months.every(m=>!m.detail));
+});

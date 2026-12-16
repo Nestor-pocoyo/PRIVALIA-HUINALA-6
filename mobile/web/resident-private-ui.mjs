@@ -121,6 +121,23 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
    const months=el('ul',undefined,'month-grid');
    for(const m of view.months)months.append(el('li',m.month+' · '+m.status,'month'));
    main.append(months);
+   if(view.reviewRequired)main.append(el('p','Hay mensualidades por revisar. Consulta a Tesorería para confirmar los importes.','note'));
+   const available=view.months.filter(m=>m.detail);
+   if(available.length){
+    main.append(el('h2','Detalle de mensualidades'));
+    const value=amount=>masked?'••••':amount;
+    for(const m of available){
+     const block=el('details',undefined,'card monthly-breakdown');
+     block.append(el('summary',m.month+' · '+m.status));
+     for(const [label,amount] of [['Cuota',m.detail.charge],['Pago aplicado',m.detail.applied],['Cobertura histórica',m.detail.historical],['Saldo del mes',m.detail.remaining]]){
+      const line=el('div',undefined,'kv');
+      line.append(el('span',label),el('strong',value(amount)));
+      block.append(line);
+     }
+     main.append(block);
+    }
+    main.append(el('p','La cobertura histórica corresponde a periodos reconocidos por Tesorería. Se muestra por separado del dinero recibido.','note'));
+   }
   }
   if(home||tab==='payments'){
    main.append(el('h2','Movimientos publicados'));

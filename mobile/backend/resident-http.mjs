@@ -53,6 +53,22 @@ export function createResidentHttpHandler({gateway,readPublication,downloadRecei
     send(200,{home_id:listing[1],receipts:rows.map(r=>({receipt_id:r.receipt_id,home_id:r.home_id,folio:r.folio,issued_on:r.issued_on,issued_at:r.issued_at,availability:'unchecked'}))});return;
    }
    const result=homes?{homes:await gateway.listHomes(token)}:await readPublication(token,match[1]);
+   // Only the authenticated detail gateway can supply monthly charge data.
+   // Keep the portal-only pilot unchanged and never infer a balance from payments.
+   if(!homes&&typeof gateway.listMonthlyDetails==='function'){
+    const id=match[1];
+    if(result?.home_id!==id)throw Error('HOME_UNAVAILABLE');
+    const rows=await gateway.listMonthlyDetails(token,id);
+    if(!Array.isArray(rows)||rows.length>500)throw Error('INVALID_MONTHLY_DETAIL');
+    const details=rows.map(row=>{
+     if(row?.home_id!==id)throw Error('HOME_UNAVAILABLE');
+     const {period,amount_cents,applied_cents,historical_coverage_cents,outstanding_cents,coverage_status}=row;
+     return {home_id:id,period,amount_cents,applied_cents,historical_coverage_cents,outstanding_cents,coverage_status};
+    });
+    const linked=await gateway.listHomes(token);
+    if(!linked.some(h=>h.id===id))throw Error('HOME_UNAVAILABLE');
+    send(200,{...result,monthly_details:details});return;
+   }
    send(200,result);
   }catch(e){
    // Never forward provider error bodies, paths, SQL or tokens.

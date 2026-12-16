@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const root=new URL('../web/',import.meta.url);
-const modules=new Set(['/resident-private-ui.mjs','/resident-private-view.mjs']);
+const modules=new Set(['/resident-private-ui.mjs','/resident-private-view.mjs','/monthly-detail.mjs']);
 const server=createServer(async(req,res)=>{
  if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'}).end('<!doctype html><html lang="es" data-theme="dark"><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="app" class="app"></div>');return}
  if(req.url==='/app.css'){res.writeHead(200,{'Content-Type':'text/css'}).end(await readFile(new URL('app.css',root)));return}
@@ -19,8 +19,10 @@ try{
   const {mountPrivateResident}=await import('/resident-private-ui.mjs');
   const empty=()=>({status:'signed_out',homes:[],selected:null,publication:null});let s=empty(),release;
   const home={id:'A',street:'Ficticia',house_number:'A'};
-  const publication={home_id:'A',source_status:'published_not_reconciled',published_at:'2026-12-10T00:00:00Z',monthly_status:{'2026-01':'Pagado'},payments:[{amount_cents:8000,concept:'<img src=x onerror=alert(1)>',status:'Aplicado',receipt_availability:'unchecked'}]};
-  const session={state:()=>structuredClone(s),async signIn(email,password){if(password!=='synthetic-only')throw Error('AUTH_REQUIRED');s={...empty(),status:'authenticated',homes:[home,{...home,id:'B',house_number:'B'}]}},async selectHome(id){if(!['A','B'].includes(id))throw Error('HOME_UNAVAILABLE');await new Promise(r=>{release=r;setTimeout(r,30)});if(s.status!=='authenticated')throw Error('SESSION_CHANGED');s.selected=id;s.publication=id==='A'?publication:{...publication,home_id:'B',monthly_status:{'2026-01':'Pendiente'},payments:[]}},
+  const publication={home_id:'A',source_status:'published_not_reconciled',published_at:'2026-12-10T00:00:00Z',monthly_status:{'2026-01':'Pagado','2026-02':'Pendiente'},monthly_details:[
+   {home_id:'A',period:'2026-02-01',amount_cents:34000,applied_cents:8000,historical_coverage_cents:0,outstanding_cents:26000,coverage_status:'partial_payment'}
+  ],payments:[{amount_cents:8000,concept:'<img src=x onerror=alert(1)>',status:'Aplicado',receipt_availability:'unchecked'}]};
+  const session={state:()=>structuredClone(s),async signIn(email,password){if(password!=='synthetic-only')throw Error('AUTH_REQUIRED');s={...empty(),status:'authenticated',homes:[home,{...home,id:'B',house_number:'B'}]}},async selectHome(id){if(!['A','B'].includes(id))throw Error('HOME_UNAVAILABLE');await new Promise(r=>{release=r;setTimeout(r,30)});if(s.status!=='authenticated')throw Error('SESSION_CHANGED');s.selected=id;s.publication=id==='A'?publication:{...publication,home_id:'B',monthly_details:[],monthly_status:{'2026-01':'Pendiente'},payments:[]}},
    async listReceipts(){return [{id:'1',folio:'LAB-'+s.selected}]},
    async downloadReceipt(id){
     if(s.selected!=='A'||id!=='1')throw Error('UNAVAILABLE');
@@ -53,10 +55,16 @@ try{
  await click('Vivienda');
  await page.getByText('Enero · Pagado').waitFor();
  assert.equal(await page.locator('.month').count(),12);
+ await page.locator('summary').click();
+ await page.locator('.monthly-breakdown').getByText('$260.00',{exact:true}).waitFor();
+ assert.equal(await page.locator('details').count(),1);
  await click('Inicio');
  await page.getByText(/<img src=x onerror=alert/).waitFor();assert.equal(await page.locator('img').count(),0);
  await page.getByText(/No se muestra un saldo calculado/).waitFor();await page.getByText(/pendiente de validación/).waitFor();
  await click('Ocultar importes');
+ await click('Vivienda');
+ await page.locator('summary').click();
+ assert.ok(!(await page.locator('main').textContent()).includes('$'));
  await click('Pagos');
  assert.equal(await page.getByText(/80\.00/).count(),0);
  await click('Inicio');
@@ -79,6 +87,7 @@ try{
  await click('Cambiar a Ficticia B');
  await click('Vivienda');
  await page.getByText('Enero · Pendiente').waitFor();
+ assert.equal(await page.locator('details').count(),0);
  await click('Inicio');
  await page.getByText('No hay movimientos publicados.').waitFor();
  await click('Consultar comprobantes');

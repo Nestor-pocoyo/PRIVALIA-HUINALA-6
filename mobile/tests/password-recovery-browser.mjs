@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 if(!process.env.PLAYWRIGHT_ENTRY||!process.env.CHROME_PATH)throw Error('BROWSER_CONFIG_REQUIRED');
 const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_ENTRY));
-const web=new URL('../web/',import.meta.url),files=new Set(['/resident-private-ui.mjs','/resident-private-view.mjs','/password-recovery.mjs']);
+const web=new URL('../web/',import.meta.url),files=new Set(['/resident-private-ui.mjs','/resident-private-view.mjs','/monthly-detail.mjs','/password-recovery.mjs']);
 const server=createServer(async(req,res)=>{
  if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}).end('<!doctype html><html lang="es"><div id="app"></div></html>');return}
  if(!files.has(req.url)){res.writeHead(404).end();return}
