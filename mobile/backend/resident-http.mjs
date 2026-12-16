@@ -1,3 +1,4 @@
+import {checkMonthlyTotal} from '../web/monthly-detail.mjs';
 // Server-only HTTP handler for an approved isolated environment.
 // No listener or deployment by default. Accept only bearer tokens, never passwords or user IDs.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,9 +66,15 @@ export function createResidentHttpHandler({gateway,readPublication,downloadRecei
      const {period,amount_cents,applied_cents,historical_coverage_cents,outstanding_cents,coverage_status}=row;
      return {home_id:id,period,amount_cents,applied_cents,historical_coverage_cents,outstanding_cents,coverage_status};
     });
+    let monthly_total=null;
+    if(details.length&&typeof gateway.getBalance==='function'){
+     const ledger=await gateway.getBalance(token,id);
+     if(ledger?.home_id!==id)throw Error('HOME_UNAVAILABLE');
+     monthly_total=checkMonthlyTotal(result,details,ledger);
+    }
     const linked=await gateway.listHomes(token);
     if(!linked.some(h=>h.id===id))throw Error('HOME_UNAVAILABLE');
-    send(200,{...result,monthly_details:details});return;
+    send(200,{...result,monthly_details:details,monthly_total});return;
    }
    send(200,result);
   }catch(e){

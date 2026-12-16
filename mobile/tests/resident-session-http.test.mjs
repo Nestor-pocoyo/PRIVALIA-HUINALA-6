@@ -16,6 +16,10 @@ test('HTTP integration: sign in, one linked home, authorized publication, denial
   if(!valid)return new Response('{}',{status:401});
   if(url.includes('/auth/v1/user'))return Response.json({id:U,role:'authenticated',is_anonymous:false});
   if(url.includes('/rest/v1/homes?'))return Response.json(active?[home]:[]);
+  if(url.includes('/rest/v1/resident_home_balances?'))return Response.json([{
+   home_id:A,data_status:'recorded',charge_count:2,payment_count:1,charges_cents:68000,confirmed_payments_cents:8000,
+   applied_cents:8000,historical_coverage_cents:34000,unapplied_cents:0,outstanding_cents:26000,void_payments_cents:0
+  }]);
   if(url.includes('/rest/v1/resident_monthly_detail?'))return Response.json([
    {home_id:A,charge_id:U,period:'2026-01-01',amount_cents:34000,applied_cents:0,historical_coverage_cents:34000,outstanding_cents:0,coverage_status:'historical'},
    {home_id:A,charge_id:B,period:'2026-02-01',amount_cents:34000,applied_cents:8000,historical_coverage_cents:0,outstanding_cents:26000,coverage_status:'partial_payment'}
@@ -47,6 +51,7 @@ test('HTTP integration: sign in, one linked home, authorized publication, denial
   assert.equal(screen.months[1].detail.remaining,'$260.00');
   assert.equal(screen.months[2].detail,undefined);
   assert.equal(screen.balance,null);
+  assert.deepEqual(screen.monthlyTotal,{count:2,covered:1,amount:'$260.00'});
   assert.ok(!JSON.stringify(view.publication.monthly_details).includes('charge_id'));
   await assert.rejects(session.selectHome(B),{message:'HOME_UNAVAILABLE'});
   const other=await request('/v1/resident/homes/'+B+'/publication',{headers:{Authorization:'Bearer '+token}});

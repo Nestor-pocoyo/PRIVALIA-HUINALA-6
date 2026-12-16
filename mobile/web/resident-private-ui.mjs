@@ -98,6 +98,9 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
    return;
   }
   const home=tab==='home';
+  const total=view.monthlyTotal;
+  const amount=total&&(masked?'••••':total.amount);
+  const coverage=total&&(total.covered+' de '+total.count+' mensualidades cubiertas');
   if(tab!=='receipts')receiptList=null;
   if(home){
    const card=el('section',undefined,'account');
@@ -106,14 +109,28 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
     masked=!masked;render();root.querySelector('.account button')?.focus({preventScroll:true});
    },'text-button'));
    const body=el('div',undefined,'kv'),address=el('div');
-   address.append(el('small','Vivienda seleccionada'),el('strong',view.home.label));
+   if(total)address.append(el('small',view.home.label),el('small','Saldo de mensualidades'),el('strong',amount));
+   else address.append(el('small','Vivienda seleccionada'),el('strong',view.home.label));
    body.append(address,button('Ver pagos',()=>switchTab('payments'),'account-link'));
-   card.append(head,body,el('small','Saldo pendiente de conciliación'));
+   card.append(head,body,el('small',coverage||'Saldo pendiente de conciliación'));
+   if(total){
+    const bar=el('progress');bar.max=total.count;bar.value=total.covered;
+    bar.setAttribute('aria-label',coverage);
+    card.append(bar);
+   }
    main.append(card);
   }else main.append(el('h2',view.home.label));
+  if(tab==='payments'&&total){
+   const card=el('section',undefined,'account');
+   card.append(el('small','Saldo de mensualidades'),el('strong',amount),el('small',coverage));
+   main.append(card);
+  }
+  if(total&&(home||tab==='payments'||tab==='status')){
+   main.append(el('p','El saldo incluye solo las mensualidades registradas. Puede incluir cuotas aún no vencidas.','note'));
+  }
   if(home||tab==='status'){
    main.append(el('p','Última publicación: '+new Intl.DateTimeFormat('es-MX',{dateStyle:'medium',timeZone:'America/Monterrey'}).format(new Date(view.publishedAt)),'muted'));
-   main.append(el('p','Información publicada por Tesorería, pendiente de conciliación. No se muestra un saldo calculado.','note'));
+   if(!total)main.append(el('p','Información publicada por Tesorería, pendiente de conciliación. No se muestra un saldo calculado.','note'));
    main.append(button('Actualizar información',()=>void run(()=>session.selectHome(view.home.id),'No fue posible actualizar la vivienda.','Consultando vivienda…'),'secondary'));
   }
   if(tab==='status'){

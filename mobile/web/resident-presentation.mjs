@@ -1,34 +1,7 @@
 // Presentation model: explicit synthetic examples, never a fallback for real data.
 import {MONTHS,MONTHLY_CENTS} from './model.mjs';
 import {describeMonthly} from './monthly-detail.mjs';
-export {describeMonthly};
-// One summary per expected period for a single home. Never deduplicate payments here.
-export function summarizeMonths(rows,expectedPeriods){
- const review={status:'review',count:Array.isArray(rows)?rows.length:0};
- if(!Array.isArray(rows))return review;
- const periods=new Set();
- for(const row of rows){
-  const period=row?.period;
-  if(typeof period!=='string'||!/^\d{4}-(0[1-9]|1[0-2])-01$/.test(period)||periods.has(period))return review;
-  periods.add(period);
- }
- if(expectedPeriods!==undefined){
-  if(!Array.isArray(expectedPeriods)||!expectedPeriods.length||expectedPeriods.length!==rows.length||
-     new Set(expectedPeriods).size!==rows.length||!expectedPeriods.every(p=>periods.has(p)))return review;
- }
- let detail;
- try{detail=rows.map(describeMonthly)}
- catch(error){
-  if(['INVALID_MONTH','INVALID_MONTH_STATUS'].includes(error.message))return review;
-  throw error;
- }
- if(detail.some(x=>x.needsReview))return {status:'review',count:detail.length};
- if(!detail.length)return {status:'no_records',count:0};
- const totals={status:'recorded',count:detail.length,covered:0,charges:0,applied:0,historical:0,outstanding:0};
- for(const r of detail){totals.covered+=Number(r.covered);totals.charges+=r.amount_cents;totals.applied+=r.applied_cents;totals.historical+=r.historical_coverage_cents;totals.outstanding+=r.outstanding_cents}
- if(!Object.values(totals).filter(v=>typeof v==='number').every(Number.isSafeInteger))return review;
- return totals;
-}
+export {describeMonthly,summarizeMonths} from './monthly-detail.mjs';
 export function demoResidentMonths(){
  return MONTHS.map((month,i)=>{
   const p=i===0||i===11?0:i===9?14000:i===10?8000:MONTHLY_CENTS;

@@ -207,6 +207,8 @@ try{
  assert.equal(viewA.months[1].detail.remaining,'$260.00');
  assert.equal(viewA.months[2].detail,undefined);
  assert.ok(viewB.months.every(m=>!m.detail));
+ assert.equal(viewA.monthlyTotal.amount,'$260.00');
+ assert.equal(viewB.monthlyTotal,null);
  assert.equal(viewA.balance,null);assert.equal(viewB.balance,null);
  assert.match(viewA.payments[0].receipt,/pendiente de validación/);
  const accessA=authA.getToken();

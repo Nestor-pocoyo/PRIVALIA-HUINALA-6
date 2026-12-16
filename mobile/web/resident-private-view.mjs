@@ -1,4 +1,4 @@
-import {describeMonthly} from './monthly-detail.mjs';
+import {describeMonthly,summarizeMonths} from './monthly-detail.mjs';
 // Private presentation: never infer debt, coverage amount or availability from a portal snapshot.
 const states=new Set(['Pagado','Anualidad','Pendiente','En revisión','En conflicto','Sin dato']);
 const monthNames=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
@@ -45,10 +45,23 @@ export function privateResidentView(sessionState,year){
    historical:money.format(row.historical_coverage_cents/100),remaining:money.format(row.outstanding_cents/100)
   }};
  });
+ let monthlyTotal=null;
+ if(p.monthly_total!=null){
+  const verified=p.monthly_total;
+  if(verified.home_id!==home.id)fail();
+  const keys=Object.keys(p.monthly_status);
+  const totals=summarizeMonths(p.monthly_details,keys.map(k=>k+'-01'));
+  const consistent=totals.status==='recorded'&&totals.count===verified.count&&
+   totals.covered===verified.covered&&totals.outstanding===verified.outstanding_cents&&
+   p.monthly_details.every(r=>p.monthly_status[r.period.slice(0,7)]===(r.outstanding_cents===0?'Pagado':'Pendiente'));
+  if(consistent&&!reviewRequired){
+   monthlyTotal={count:totals.count,covered:totals.covered,amount:money.format(totals.outstanding/100)};
+  }else reviewRequired=true;
+ }
  const payments=p.payments.map(r=>{
   if(!r||!Number.isSafeInteger(r.amount_cents)||r.amount_cents<0||r.amount_cents>1000000000)fail();
   const y=r.cover_year,m=r.cover_month;
   return {concept:text(r.concept)||'Concepto no informado',date:text(r.payment_date,30)||'Fecha no informada',period:Number.isInteger(y)&&y>=2000&&y<=2099&&Number.isInteger(m)&&m>=1&&m<=12?monthNames[m-1]+' '+y:'Periodo no informado',amount:money.format(r.amount_cents/100),status:text(r.status)||'Sin dato',receipt:r.receipt_availability==='unchecked'?'Documento vinculado · pendiente de validación':'PDF no disponible'};
  });
- return {...base,mode:'publication',home,homes,months,payments,reviewRequired,publishedAt:p.published_at};
+ return {...base,mode:'publication',home,homes,months,payments,monthlyTotal,reviewRequired,publishedAt:p.published_at};
 }
