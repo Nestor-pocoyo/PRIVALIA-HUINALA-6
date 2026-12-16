@@ -25,3 +25,20 @@ test('eligible metadata is not verified PDF availability',()=>{
  assert.equal(receiptAvailabilityLabel('verified'),'PDF verificado');
  assert.throws(()=>receiptAvailabilityLabel('eligible'));
 });
+
+
+test('a missing, duplicated or substituted summary cannot produce a balance',()=>{
+ const rows=demoResidentMonths(), periods=rows.map(r=>r.period);
+ for(const sample of [[],rows.slice(0,-1),[...rows,rows[11]],[...rows.slice(1),rows[1]],
+  [{...rows[0],period:'2025-01-01'},...rows.slice(1)],
+  [{...rows[0],outstanding_cents:1},...rows.slice(1)],[null,...rows.slice(1)]]){
+  assert.deepEqual(summarizeMonths(sample,periods),{status:'review',count:sample.length});
+ }
+ assert.equal(summarizeMonths([...rows,rows[0]]).status,'review');
+ assert.equal(summarizeMonths(rows,[...periods.slice(1),periods[1]]).status,'review');
+});
+test('an explicit partial calendar and reordered summaries preserve valid totals',()=>{
+ const rows=demoResidentMonths(), periods=rows.map(r=>r.period);
+ assert.deepEqual(summarizeMonths([...rows].reverse(),periods),summarizeMonths(rows));
+ assert.equal(summarizeMonths(rows.slice(10),periods.slice(10)).outstanding,60000);
+});
