@@ -60,3 +60,14 @@ test('concurrent closes all wait for the same pool shutdown',async()=>{
  await new Promise(resolve=>setImmediate(resolve));assert.equal(ends,1);assert.equal(finished,false);
  gate.resolve();await Promise.all([first,second]);assert.equal(finished,true);
 });
+
+test('runtime accepts explicit dual scope only within the two-home cap',async()=>{
+ for(const maxHomes of [0,3,'2',null]){
+  const f=fixture();
+  await assert.rejects(createPilotRuntime({Pool:f.Pool,dbConfig,...auth,maxHomes}),/INVALID_CONFIG/);
+  assert.equal(f.config,undefined);
+ }
+ const f=fixture();
+ const runtime=await createPilotRuntime({Pool:f.Pool,dbConfig,...auth,maxHomes:2});
+ await runtime.close();assert.equal(f.ended,1);
+});

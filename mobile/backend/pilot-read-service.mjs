@@ -9,7 +9,7 @@ import {createResidentHttpHandler} from './resident-http.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIST='select sector6_pilot_private.list_homes($1::uuid) as homes';
 const PUBLICATION='select sector6_pilot_private.read_publication($1::uuid,$2::uuid) as publication';
-export function createPilotReadService({projectUrl,publishableKey,db,checkSession,allowedOrigin,allowedOrigins,fetchImpl=globalThis.fetch,maxHomes=1,readPrograms,receiptStorage}={}){
+export function createPilotReadService({projectUrl,publishableKey,db,checkSession,allowedOrigin,allowedOrigins,fetchImpl=globalThis.fetch,maxHomes=1,monthlyLedger,readPrograms,receiptStorage}={}){
  // The trusted session checker must consult current server-side session state.
  // No fallback to token expiry or a successful /user response alone.
  if(readPrograms!==undefined&&typeof readPrograms!=='function')throw Error('INVALID_CONFIG');
@@ -37,10 +37,20 @@ export function createPilotReadService({projectUrl,publishableKey,db,checkSessio
    });
   }
  };
+ // Optional trusted reader for a separately authorized, isolated ledger.
+ // Never accept a home, amount or service credential from request configuration.
+ if(monthlyLedger!==undefined){
+  if(typeof monthlyLedger?.listMonthlyDetails!=='function'||typeof monthlyLedger?.getBalance!=='function')throw Error('INVALID_CONFIG');
+  gateway.listMonthlyDetails=(token,homeId)=>monthlyLedger.listMonthlyDetails(token,homeId);
+  gateway.getBalance=async(token,homeId)=>{
+   if(!(await gateway.listHomes(token)).some(h=>h.id===homeId))throw Error('HOME_UNAVAILABLE');
+   return monthlyLedger.getBalance(token,homeId);
+  };
+ }
  const read=createPortalPublicationReader({gateway,db:restrictedDb,pilotOnly:true});
  const readPublication=async(token,homeId)=>{
   // In dual-home mode, reject unlinked selections before retrieving financial data.
-  if((maxHomes===2||readPrograms)&&!(await gateway.listHomes(token)).some(h=>h.id===homeId))throw Error('HOME_UNAVAILABLE');
+  if((maxHomes===2||readPrograms||monthlyLedger)&&!(await gateway.listHomes(token)).some(h=>h.id===homeId))throw Error('HOME_UNAVAILABLE');
   const p=await read(token,homeId);
   let programs;
   if(readPrograms){
@@ -84,5 +94,5 @@ export function createPilotReadService({projectUrl,publishableKey,db,checkSessio
    gateway:scoped,projectUrl,publishableKey,fetchImpl,manifestDb,bucket,getStorageAccessToken
   });
  }
- return createResidentHttpHandler({gateway,readPublication,allowedOrigin,allowedOrigins,downloadReceipt});
+ return createResidentHttpHandler({gateway,readPublication,allowedOrigin,allowedOrigins,downloadReceipt,requireReconciledDetails:true});
 }

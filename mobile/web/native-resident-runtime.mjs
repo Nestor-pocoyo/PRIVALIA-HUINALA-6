@@ -31,6 +31,7 @@ export function createNativeResidentRuntime({capacitor,createClient,projectUrl,p
   state(){open();return session.state()},
   signIn(...args){open();return session.signIn(...args)},
   signOut(){open();return session.signOut()},
+  refreshHomes(){open();return session.refreshHomes()},
   selectHome(...args){open();return session.selectHome(...args)},
   listReceipts(){open();return session.listReceipts()},
   downloadReceipt(...args){open();return session.downloadReceipt(...args)}

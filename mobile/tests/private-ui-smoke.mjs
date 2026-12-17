@@ -23,6 +23,7 @@ try{
    {home_id:'A',period:'2026-02-01',amount_cents:34000,applied_cents:8000,historical_coverage_cents:0,outstanding_cents:26000,coverage_status:'partial_payment'}
   ],payments:[{amount_cents:8000,concept:'<img src=x onerror=alert(1)>',status:'Aplicado',receipt_availability:'unchecked'}]};
   const session={state:()=>structuredClone(s),async signIn(email,password){if(password!=='synthetic-only')throw Error('AUTH_REQUIRED');s={...empty(),status:'authenticated',homes:[home,{...home,id:'B',house_number:'B'}]}},async selectHome(id){if(!['A','B'].includes(id))throw Error('HOME_UNAVAILABLE');await new Promise(r=>{release=r;setTimeout(r,30)});if(s.status!=='authenticated')throw Error('SESSION_CHANGED');s.selected=id;s.publication=id==='A'?publication:{...publication,programs:null,home_id:'B',monthly_total:null,monthly_details:[],monthly_status:{'2026-01':'Pendiente'},payments:[]}},
+   async refreshHomes(){s={...s,selected:null,publication:null,homes:s.homes.filter(h=>h.id==='B')}},
    async listReceipts(){return [{id:'1',folio:'LAB-'+s.selected,date:'2026-02-01'}]},
    async downloadReceipt(id){
     if(s.selected!=='A'||id!=='1')throw Error('UNAVAILABLE');
@@ -163,6 +164,9 @@ try{
  await page.locator('.month').getByText('Enero · Cobertura histórica').waitFor();
  assert.equal(await page.getByText(/LAB-B|Enero · Pendiente/).count(),0);
  await click('Perfil');
+ await click('Actualizar viviendas');
+ await page.getByRole('button',{name:'Ficticia B',exact:true}).waitFor();
+ assert.doesNotMatch(await page.locator('main').textContent(),/Ficticia A|SOL-A|LAB-A/);
  await page.getByRole('button',{name:'Cerrar sesión'}).click();await page.getByLabel('Contraseña').waitFor();assert.equal(await page.getByText('Enero · Pagado').count(),0);
  assert.deepEqual(errors,[]);await page.evaluate(()=>window.privatePilot.dispose());
  console.log('PASS: private UI login, authorized household, text-only rendering, no fabricated balance, logout');

@@ -6,9 +6,9 @@ const U='00000000-0000-4000-8000-000000000091',H='10000000-0000-4000-8000-000000
 const S='20000000-0000-4000-8000-000000000091';
 const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 const token=encode({alg:'HS256'})+'.'+encode({sub:U,session_id:S,role:'authenticated',exp:Math.floor(Date.now()/1000)+3600})+'.synthetic';
-async function fixture(t,{secondPublication=false,anonymous=false,session=true,sessionAfterQuery,authAfterQuery,homesAfterPublication,maxHomes=1,testToken=token,allowedOrigins,homes=[{id:H,street:'Synthetic',house_number:'A'}]}={}){
+async function fixture(t,{monthlyLedger,secondPublication=false,anonymous=false,session=true,sessionAfterQuery,authAfterQuery,homesAfterPublication,maxHomes=1,testToken=token,allowedOrigins,homes=[{id:H,street:'Synthetic',house_number:'A'}]}={}){
  const queries=[],requests=[],sessionChecks=[];
- const handler=createPilotReadService({projectUrl:'https://localci.supabase.co',publishableKey:'sb_publishable_synthetic123',...(allowedOrigins?{allowedOrigins}:{allowedOrigin:'https://pilot.example.invalid'}),maxHomes,async checkSession({userId,sessionId}){
+ const handler=createPilotReadService({monthlyLedger,projectUrl:'https://localci.supabase.co',publishableKey:'sb_publishable_synthetic123',...(allowedOrigins?{allowedOrigins}:{allowedOrigin:'https://pilot.example.invalid'}),maxHomes,async checkSession({userId,sessionId}){
   sessionChecks.push([userId,sessionId]);assert.equal(userId,U);assert.equal(sessionId,S);if(session==='failure')throw Error('synthetic failure');return session;
  },async fetchImpl(url,opts){
   requests.push(url);assert.equal(url,'https://localci.supabase.co/auth/v1/user');assert.equal(opts.headers.Authorization,'Bearer '+testToken);
@@ -171,4 +171,42 @@ test('expired token is denied even if the upstream Auth stub incorrectly accepts
  const f=await fixture(t,{testToken:expired});
  assert.equal((await f.request('/v1/resident/homes')).status,401);
  assert.equal(f.queries.length,0);assert.equal(f.sessionChecks.length,0);
+});
+
+function monthlyFixture({offset=0,home=H,afterBalance}={}){
+ const calls=[];
+ return {calls,async listMonthlyDetails(bearer,id){
+  assert.equal(bearer,token);assert.equal(id,H);calls.push('details');
+  return [{home_id:home,charge_id:'internal',period:'2026-12-01',amount_cents:34000,applied_cents:34000,
+   historical_coverage_cents:0,outstanding_cents:0,coverage_status:'paid'}];
+ },async getBalance(bearer,id){
+  assert.equal(bearer,token);assert.equal(id,H);calls.push('balance');afterBalance?.();
+  return {home_id:H,data_status:'recorded',payment_count:1,charge_count:1,charges_cents:34000+offset,
+   applied_cents:34000,confirmed_payments_cents:34000,historical_coverage_cents:0,
+   outstanding_cents:offset,unapplied_cents:0,void_payments_cents:0};
+ }};
+}
+const monthlyPath='/v1/resident/homes/'+H+'/publication';
+test('pilot requires exact ledger agreement before returning charge details or a total',async t=>{
+ for(const offset of [0,1]){
+  const monthlyLedger=monthlyFixture({offset});
+  const {request}=await fixture(t,{monthlyLedger});
+  const result=await request(monthlyPath);assert.equal(result.status,200);
+  const body=await result.json();
+  assert.deepEqual(monthlyLedger.calls,['details','balance']);
+  assert.equal(body.monthly_details.length,offset?0:1);
+  assert.equal(JSON.stringify(body).includes('charge_id'),false);
+  assert.deepEqual(body.monthly_total,offset?null:{home_id:H,count:1,covered:1,outstanding_cents:0});
+ }
+});
+test('pilot rechecks access before and after ledger reads and refuses cross-home rows',async t=>{
+ for(const mode of ['before','wrong','revoked']){
+  const homes=mode==='before'?[]:[{id:H,street:'Synthetic',house_number:'A'}];
+  const monthlyLedger=monthlyFixture({home:mode==='wrong'?B:H,afterBalance:()=>homes.splice(0)});
+  const {request}=await fixture(t,{monthlyLedger,homes});
+  const r=await request(monthlyPath);
+  assert.equal(r.status,404);assert.deepEqual(await r.json(),{error:'HOME_UNAVAILABLE'});
+  assert.equal(monthlyLedger.calls.length,mode==='before'?0:mode==='wrong'?1:2);
+ }
+ await assert.rejects(fixture(t,{monthlyLedger:{}}),/INVALID_CONFIG/);
 });

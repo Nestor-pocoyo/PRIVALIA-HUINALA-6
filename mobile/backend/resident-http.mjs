@@ -3,7 +3,7 @@ import {checkMonthlyTotal} from '../web/monthly-detail.mjs';
 // No listener or deployment by default. Accept only bearer tokens, never passwords or user IDs.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN=/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
-export function createResidentHttpHandler({gateway,readPublication,downloadReceipt,allowedOrigin,allowedOrigins}={}){
+export function createResidentHttpHandler({gateway,readPublication,downloadReceipt,allowedOrigin,allowedOrigins,requireReconciledDetails=false}={}){
  if(typeof gateway?.listHomes!=='function'||typeof readPublication!=='function')throw Error('INVALID_CONFIG');
  if(downloadReceipt!==undefined&&typeof downloadReceipt!=='function')throw Error('INVALID_CONFIG');
  if(allowedOrigin!==undefined&&allowedOrigins!==undefined)throw Error('INVALID_CONFIG');
@@ -85,7 +85,7 @@ export function createResidentHttpHandler({gateway,readPublication,downloadRecei
     }
     const linked=await gateway.listHomes(token);
     if(!linked.some(h=>h.id===id))throw Error('HOME_UNAVAILABLE');
-    send(200,{...result,monthly_details:details,monthly_total});return;
+    send(200,{...result,monthly_details:requireReconciledDetails&&!monthly_total?[]:details,monthly_total});return;
    }
    send(200,result);
   }catch(e){

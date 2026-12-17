@@ -25,8 +25,27 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
   let data;try{data=await response.json()}catch{checkEpoch(expected);publication=null;fail('INVALID_RESPONSE')}
   checkEpoch(expected);return data;
  }
+ async function loadHomes(current){
+    const payload=await get('/v1/resident/homes',current);
+    checkEpoch(current);
+    if(!Array.isArray(payload?.homes)||payload.homes.length>2)fail('INVALID_RESPONSE');
+    const seen=new Set();
+    homes=payload.homes.map(h=>{
+     if(!h||typeof h.id!=='string'||!UUID.test(h.id)||seen.has(h.id.toLowerCase())||typeof h.street!=='string'||!h.street.trim()||h.street.length>100||typeof h.house_number!=='string'||!h.house_number.trim()||h.house_number.length>20)fail('INVALID_RESPONSE');
+     seen.add(h.id.toLowerCase());return {id:h.id,street:h.street,house_number:h.house_number};
+    });
+ }
  return Object.freeze({
   state,
+  async refreshHomes(){
+   requireSession();
+   // Discard prior household data before the network request, including on failure.
+   const current=++epoch;
+   selected=null;publication=null;homes=[];
+   await loadHomes(current);
+   checkEpoch(current);
+   return state();
+  },
   async signIn(email,password){
    if(typeof email!=='string'||email.length>254||!email.includes('@')||typeof password!=='string'||!password||password.length>1024)fail('INVALID_CREDENTIALS');
    if(signingIn||signingOut)fail('AUTH_IN_PROGRESS');
@@ -40,13 +59,8 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
     const s=data?.session;
     if(error||typeof s?.access_token!=='string'||s.access_token.length>8192||!JWT.test(s.access_token)||!Number.isSafeInteger(s.expires_at)||s.expires_at*1000<=now())fail('AUTH_REQUIRED');
     token=s.access_token;expiresAt=s.expires_at*1000;
-    const payload=await get('/v1/resident/homes',current);
-    if(!Array.isArray(payload?.homes)||payload.homes.length>2)fail('INVALID_RESPONSE');
-    const seen=new Set();
-    homes=payload.homes.map(h=>{
-     if(!h||typeof h.id!=='string'||!UUID.test(h.id)||seen.has(h.id.toLowerCase())||typeof h.street!=='string'||typeof h.house_number!=='string')fail('INVALID_RESPONSE');
-     seen.add(h.id.toLowerCase());return {id:h.id,street:h.street,house_number:h.house_number};
-    });
+    await loadHomes(current);
+    checkEpoch(current);
     return state();
    }catch(e){
     if(epoch===current)clear();

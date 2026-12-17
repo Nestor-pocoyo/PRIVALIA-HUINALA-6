@@ -137,7 +137,7 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
   if(view.mode==='choose_home'||profile){
    receiptList=null;
    main.append(el('h2','Viviendas autorizadas'));
-   if(!view.homes.length)main.append(el('p','No hay una vivienda autorizada para esta cuenta.'));
+   if(!view.homes.length&&!message)main.append(el('p','No hay una vivienda autorizada para esta cuenta.'));
    for(const h of view.homes){
     const current=h.id===view.home?.id;
     const label=current?'Volver a '+h.label:profile?'Cambiar a '+h.label:h.label;
@@ -147,6 +147,10 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
     },'secondary');
     if(current)choice.setAttribute('aria-current','true');
     main.append(choice);
+   }
+   if(typeof session.refreshHomes==='function'){
+    main.append(button('Actualizar viviendas',()=>void run(()=>session.refreshHomes(),
+     'No se pudo actualizar el acceso. Intenta de nuevo.','Verificando viviendas…'),'secondary'));
    }
    if(profile){
     programCards(main,view.programs);
