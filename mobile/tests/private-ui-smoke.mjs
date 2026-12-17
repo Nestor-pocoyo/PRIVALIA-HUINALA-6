@@ -57,7 +57,9 @@ try{
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),label+' '+width);
   }
  }
- await click('Vivienda');
+ assert.equal(await page.locator('.resident-link svg').count(),4);
+ await click('Abrir Vivienda');
+ assert.equal(await page.locator('.resident-ring').count(),0);
  await page.getByText('Enero · Pagado').waitFor();
  assert.equal(await page.locator('.month').count(),12);
  await page.locator('summary').last().click();
@@ -73,6 +75,7 @@ try{
  await click('Ocultar importes');
  assert.ok(!(await page.locator('.account').textContent()).includes('$'));
  await click('Vivienda');
+ assert.equal(await page.locator('.resident-ring b').textContent(),'50%');
  await page.locator('summary').last().click();
  assert.ok(!(await page.locator('main').textContent()).includes('$'));
  await click('Pagos');
@@ -81,6 +84,15 @@ try{
  await click('Mostrar importes');
  await click('Ver pagos');
  await page.locator('.account').getByText('$260.00',{exact:true}).waitFor();
+ await page.getByText(/80\.00/).waitFor();
+ assert.equal(await page.locator('.resident-ring b').textContent(),'50%');
+ const findPayment=page.getByRole('searchbox');
+ await findPayment.fill('enero');
+ await page.getByText('Sin coincidencias').waitFor();
+ assert.equal(await page.locator('.private-payments .card:visible').count(),0);
+ await findPayment.fill('FEBRERO mensualidad');
+ assert.equal(await page.locator('.private-payments .card:visible').count(),1);
+ await findPayment.fill('');
  await page.getByText(/80\.00/).waitFor();
  await click('Recibos');
  await click('Consultar comprobantes');
@@ -99,6 +111,11 @@ try{
  await download.delete();
  await click('Perfil');
  await page.getByText('Viviendas autorizadas').waitFor();
+ for(const [label,theme] of [['Claro','light'],['Sistema',null],['Oscuro','dark']]){
+  await click(label);
+  assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
+  assert.equal(await page.locator('[aria-pressed=true]').textContent(),label);
+ }
  assert.equal(await page.locator('[aria-current=true]').textContent(),'Volver a Ficticia A');
  const assertCleared=async()=>{
   assert.equal(await page.getByText(/LAB-A|Enero · Pagado|<img src=x/).count(),0);

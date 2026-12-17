@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mountPrivateResident} from '../web/resident-private-ui.mjs';
 
 test('profile hides prior receipts and payments during a switch and after revocation',async t=>{
- const doc={defaultView:{scrollTo(){}},createElementNS(namespaceURI,tag){return {...this.createElement(tag),namespaceURI}},addEventListener(){},removeEventListener(){},createElement(tag){
+ const doc={documentElement:{dataset:{theme:'dark'}},defaultView:{scrollTo(){}},createElementNS(namespaceURI,tag){return {...this.createElement(tag),namespaceURI}},addEventListener(){},removeEventListener(){},createElement(tag){
   return {tag,ownerDocument:doc,children:[],classList:{add(){}},focus(){},
    querySelector(selector){return walk(this).find(n=>n.tag===selector)},append(...nodes){this.children.push(...nodes)},
    replaceChildren(...nodes){this.children=nodes},setAttribute(k,v){this[k]=v},
@@ -39,6 +39,7 @@ test('profile hides prior receipts and payments during a switch and after revoca
  click('Consultar comprobantes');await settle();
  assert.match(texts(),/Recibo-A/);
  click('Perfil');
+ click('Claro');assert.equal(doc.documentElement.dataset.theme,'light');
  assert.doesNotMatch(texts(),/Pago-A|Recibo-A/);
  click('Cambiar a Calle B');
  assert.match(texts(),/Consultando vivienda/);

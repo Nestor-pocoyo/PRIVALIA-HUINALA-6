@@ -21,16 +21,19 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
   const title=root.querySelector('h1');
   if(title){title.tabIndex=-1;title.focus({preventScroll:true});d.defaultView.scrollTo(0,0)}
  }
+ function makeIcon(path,cls){
+   const icon=el('span',undefined,cls);
+   const svg=d.createElementNS('http://www.w3.org/2000/svg','svg');
+   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('class','icon');
+   const shape=d.createElementNS(svg.namespaceURI,'path');shape.setAttribute('d',path);
+   svg.append(shape);icon.append(svg);return icon;
+ }
  function navigation(){
   const nav=el('nav',undefined,'nav');
   nav.setAttribute('aria-label','Navegación principal');
   for(const [key,label,path] of tabs){
    const item=button('',()=>switchTab(key),'private-tab');
-   const icon=el('span',undefined,'nav-icon');
-   const svg=d.createElementNS('http://www.w3.org/2000/svg','svg');
-   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('class','icon');
-   const shape=d.createElementNS(svg.namespaceURI,'path');shape.setAttribute('d',path);
-   svg.append(shape);icon.append(svg);item.append(icon,el('span',label));
+   const icon=makeIcon(path,'nav-icon');item.append(icon,el('span',label));
    if(tab===key)item.setAttribute('aria-current','page');
    nav.append(item);
   }
@@ -94,6 +97,20 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
     if(current)choice.setAttribute('aria-current','true');
     main.append(choice);
    }
+   if(profile){
+    const group=el('div',undefined,'appearance-options');
+    group.setAttribute('role','group');group.setAttribute('aria-label','Apariencia');
+    const theme=d.documentElement.dataset;
+    for(const [key,name] of [['light','Claro'],['dark','Oscuro'],['system','Sistema']]){
+     const option=button(name,()=>{
+      if(key==='system')delete theme.theme;else theme.theme=key;
+      for(const child of group.children)child.setAttribute('aria-pressed',String(child===option));
+     },'secondary');
+     option.setAttribute('aria-pressed',String(key===(theme.theme||'system')));
+     group.append(option);
+    }
+    main.append(el('h2','Apariencia'),group);
+   }
    main.append(logout);
    return;
   }
@@ -118,12 +135,25 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
     bar.setAttribute('aria-label',coverage);
     card.append(bar);
    }
-   main.append(card);
+   const links=el('div',undefined,'resident-links');
+   for(const [key,name,path] of tabs){
+    if(key==='home')continue;
+    const link=button('',()=>switchTab(key),'resident-link');
+    link.setAttribute('aria-label','Abrir '+name);
+    link.append(makeIcon(path,'shortcut-icon'),el('span',name));links.append(link);
+   }
+   main.append(card,links);
   }else main.append(el('h2',view.home.label));
-  if(tab==='payments'&&total){
-   const card=el('section',undefined,'account');
-   card.append(el('small','Saldo de mensualidades'),el('strong',amount),el('small',coverage));
-   main.append(card);
+  if((tab==='payments'||tab==='status')&&total&&total.count>0){
+   const card=el('section',undefined,(tab==='payments'?'account':'card')+' resident-summary');
+   const info=el('div'),percent=Math.round(100*total.covered/total.count);
+   info.append(el('small','Saldo de mensualidades'),el('strong',amount),el('small',coverage));
+   const ring=el('div',undefined,'resident-ring');
+   ring.style.setProperty('--coverage',percent+'%');
+   ring.append(el('b',percent+'%'),el('span','Cobertura'));
+   card.append(info,ring);main.append(card);
+  }else if(tab==='payments'){
+   main.append(el('p','Saldo pendiente de conciliación','note'));
   }
   if(total&&(home||tab==='payments'||tab==='status')){
    main.append(el('p','El saldo incluye solo las mensualidades registradas. Puede incluir cuotas aún no vencidas.','note'));
@@ -159,8 +189,27 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
   if(home||tab==='payments'){
    main.append(el('h2','Movimientos publicados'));
    if(!view.payments.length)main.append(el('p','No hay movimientos publicados.'));
+   const entries=[];
+   if(!home&&view.payments.length){
+    const search=el('input'),count=el('p','','muted');
+    search.type='search';search.autocomplete='off';search.maxLength=100;
+    search.placeholder='Buscar por mes, fecha o concepto';
+    search.setAttribute('aria-label',search.placeholder);count.setAttribute('role','status');
+    const normalize=value=>value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    search.addEventListener('input',()=>{
+     const words=normalize(search.value.trim()).split(/\s+/);
+     let visible=0;
+     for(const [row,value] of entries){
+      row.hidden=!words.every(word=>normalize(value).includes(word));
+      if(!row.hidden)visible++;
+     }
+     count.textContent=visible?visible+' de '+entries.length+' movimientos':'Sin coincidencias';
+    });
+    main.append(search,count);
+   }
    for(const p of home?view.payments.slice(0,3):view.payments){
     const row=el('section',undefined,'card');
+    entries.push([row,[p.concept,p.date,p.period,p.status].join(' ')]);
     row.append(el('strong',p.concept+' · '+(masked?'••••':p.amount)),el('p',p.date+' · '+p.period),el('p',p.status),el('small',p.receipt));
     main.append(row);
    }

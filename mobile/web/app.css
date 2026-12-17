@@ -149,3 +149,19 @@
 .private-receipts input[type=search]{margin:16px 0 8px}
 .private-receipts [role=status]{margin-bottom:12px}
 .private-receipts .card[hidden]{display:none}
+.resident-links,.appearance-options{display:flex;gap:6px;margin:16px 0}
+.resident-link,.appearance-options button.secondary{flex:1;min-width:0;width:auto;padding:4px 0;font-size:.81rem}
+.resident-link{display:grid;justify-items:center;gap:7px;background:none;border:0;color:var(--ink)}
+.shortcut-icon{display:grid;place-items:center;width:48px;height:48px;background:var(--surface-alt);border-radius:50%;color:var(--accent)}
+.appearance-options button[aria-pressed=true]{color:var(--on-accent);background:var(--accent)}
+.private-resident .resident-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:20px}
+.resident-summary>div:first-child{flex:1 1 130px;min-width:0}
+.private-resident .resident-summary strong{display:block;font-size:1.65rem;margin:5px 0}
+.resident-ring{--arc:var(--accent);--center:var(--surface);display:grid;align-content:center;text-align:center;width:6.25rem;aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,var(--center) 80%,transparent 82%),conic-gradient(var(--arc) var(--coverage),#8884 0);font-size:.72rem}
+.account .resident-ring{--arc:#35231b;--center:#ffcf9f}
+.resident-ring b{font-size:1.2rem}
+.private-payments .card[hidden]{display:none}
+@media(prefers-reduced-motion:no-preference){.shortcut-icon{transition:transform .15s}.resident-link:active .shortcut-icon{transform:scale(.92)}}
+.private-home .account .kv small{display:block}
+.private-home .account .kv small+small{margin-top:8px}
+.private-payments input[type=search]{margin-bottom:12px}
