@@ -64,12 +64,18 @@ try{
   await page.setViewportSize({width,height:780});
   for(const label of ['Vivienda','Pagos','Recibos','Perfil','Inicio']){
    await click(label);
+   if(label==='Inicio')assert.ok(await page.locator('.resident-link').evaluateAll(links=>links.every(link=>link.scrollWidth<=link.clientWidth)),'shortcut width '+width);
    assert.equal(await page.locator('nav [aria-current=page]').textContent(),label);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),label+' '+width);
   }
  }
  assert.equal(await page.locator('.resident-link svg').count(),4);
- await click('Abrir Vivienda');
+ assert.deepEqual(await page.locator('.resident-link').allTextContents(),['Mi vivienda','Regularización','Recibos','Mis solicitudes']);
+ await click('Abrir Recibos');
+ assert.equal(await page.locator('h1:focus').textContent(),'Recibos');
+ await click('Inicio');
+ await click('Abrir Mi vivienda');
+ assert.equal(await page.locator('h1:focus').textContent(),'Vivienda');
  assert.equal(await page.locator('.resident-ring').count(),0);
  await page.getByText('Enero · Pagado').waitFor();
  assert.equal(await page.locator('.month').count(),12);
@@ -86,13 +92,26 @@ try{
  await page.getByText(/Pago de convenio · Vence/).waitFor();
  await page.getByText('Iluminación del acceso').click();
  await page.getByText('Mantenimiento de prueba').waitFor();
+ const openShortcut=async(name,tab)=>{
+  await click('Abrir '+name);
+  assert.equal(await page.locator('nav [aria-current=page]').textContent(),tab);
+  const panel=page.locator('.program-card[open]');
+  assert.equal(await panel.count(),1);
+  assert.ok((await panel.locator('summary:focus').textContent()).startsWith(name));
+  return panel;
+ };
+ const requests=await openShortcut('Mis solicitudes','Perfil');
+ await requests.getByText('Prórroga · SOL-A').waitFor();
+ await click('Inicio');
  await click('Ocultar importes');
  assert.ok(!(await page.locator('.account').textContent()).includes('$'));
  await click('Vivienda');
  assert.equal(await page.locator('.resident-ring b').textContent(),'50%');
  await page.locator('summary').last().click();
  assert.ok(!(await page.locator('main').textContent()).includes('$'));
- await click('Pagos');
+ await click('Inicio');
+ const plan=await openShortcut('Regularización','Pagos');
+ await plan.getByText(/Pago 2 ·/).waitFor();
  assert.ok(!(await page.locator('main').textContent()).includes('$'));
  assert.equal(await page.getByText(/80\.00/).count(),0);
  await click('Inicio');
@@ -146,7 +165,12 @@ try{
  await page.getByText('Saldo pendiente de conciliación').waitFor();
  assert.equal(await page.locator('.program-notices').count(),0);
  assert.equal(await page.getByText('Iluminación del acceso').count(),0);
- await click('Pagos');
+ await openShortcut('Mis solicitudes','Perfil');
+ await page.getByText(/No hay solicitudes de regularización/).waitFor();
+ assert.doesNotMatch(await page.locator('main').textContent(),/SOL-A/);
+ await click('Inicio');
+ await openShortcut('Regularización','Pagos');
+ await page.getByText(/Sin calendario publicado/).waitFor();
  assert.doesNotMatch(await page.locator('main').textContent(),/SOL-A|Anualidad 2027|Pago 2 ·/);
  await click('Inicio');
  assert.equal(await page.getByText('$260.00',{exact:true}).count(),0);

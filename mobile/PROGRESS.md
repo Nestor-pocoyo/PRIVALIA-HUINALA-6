@@ -14,6 +14,10 @@ Base dc602bd. Se probaron la revocación de una vivienda durante una descarga, l
 
 En laboratorio, `npm run check` registró 282 pruebas aprobadas, una omitida y cero fallidas. El recorrido privado pasó en Chromium con datos sintéticos y una ruta local al ejecutable. Quedan pendientes la verificación remota del cambio y el escenario combinado con autenticación local y PostgreSQL. Sin cambio de porcentaje por esta ronda.
 
+## Inicio y dos viviendas · 17 de diciembre de 2026
+
+Base 81acf0e. Pruebas de navegación de Inicio en Chromium a 320, 390 y 430 píxeles. La prueba embebida de PostgreSQL con identidad simulada y el ensayo de límites de membresía pasaron. Se añadió una prueba de dos viviendas al flujo de autenticación local con TLS. Verificar su resultado en GitHub antes de declararla aprobada. La configuración de dos viviendas queda limitada al laboratorio. Comprobaciones locales de Node con 282 pruebas aprobadas, una omitida y cero fallidas.
+
 ## Para cada nuevo corte
 
 Registrar fecha, revisión funcional, fase, cambio observable, comandos ejecutados, resultados, pruebas pendientes y próximo caso. Si no hubo cambio funcional, indicarlo. Actualizar porcentajes solo con evidencia comparable. Evitar duplicar el registro con cada ejecución sin novedades.

@@ -252,7 +252,7 @@ try{
  // GoTrue. No privileged psql adapter is used for the runtime's reads.
  assert.ok(process.env.S6_LAB_CA&&process.env.S6_LAB_PASSWORD);
  setDefaultResultOrder('ipv4first');
- const secureRuntime=await createPilotRuntime({Pool:pg.Pool,dbConfig:{host:'localhost',port:54322,user:'s6_ci_runtime',password:process.env.S6_LAB_PASSWORD,database:'postgres',ca:readFileSync(process.env.S6_LAB_CA,'utf8'),max:2},
+ const secureRuntime=await createPilotRuntime({maxHomes:2,Pool:pg.Pool,dbConfig:{host:'localhost',port:54322,user:'s6_ci_runtime',password:process.env.S6_LAB_PASSWORD,database:'postgres',ca:readFileSync(process.env.S6_LAB_CA,'utf8'),max:2},
   policy:'confirmed-no-extra-session-policies',projectUrl:'https://localci.supabase.co',publishableKey:publicKey,allowedOrigins:['capacitor://localhost','https://localhost'],
   fetchImpl:(url,opts)=>{assert.equal(url,'https://localci.supabase.co/auth/v1/user');return fetch(authBase+'user',opts)}});
  const secureServer=createServer(secureRuntime.handle);await new Promise(r=>secureServer.listen(0,'127.0.0.1',r));
@@ -268,6 +268,39 @@ try{
   psql(`update sector6.memberships set active=false where home_id='${A}' and user_id='${u.id}';`);
   assert.equal((await secureRequest(path+'/'+A+'/publication',firstToken)).status,404);
   psql(`update sector6.memberships set active=true where home_id='${A}' and user_id='${u.id}';`);
+  // Expand only the disposable test fixture. B already belongs to the second
+  // account, but membership alone must not override the pilot allowlist.
+  const limits=readFileSync(new URL('../backend/014_membership_limits_lab.sql',import.meta.url),'utf8');
+  const dual=readFileSync(new URL('./pilot-two-homes.sql',import.meta.url),'utf8');
+  psql(`begin;
+   ${limits}
+   ${dual}
+   insert into sector6.memberships(home_id,user_id,active,home_slot,user_slot)
+    values ('${B}','${u.id}',true,2,2);
+   insert into sector6_pilot_private.pilot_home(home_id,slot) values ('${B}',2);
+   insert into sector6_pilot_private.scope(home_id,user_id) values ('${B}','${u.id}');
+   commit;`);
+  const ids=async token=>(await (await secureRequest(path,token)).json()).homes.map(h=>h.id);
+  const publicationFor=(id,token)=>secureRequest(path+'/'+id+'/publication',token);
+  assert.deepEqual(await ids(firstToken),[A,B]);
+  assert.deepEqual(await ids(secondToken),[]);
+  assert.equal((await publicationFor(B,secondToken)).status,404);
+  for(const [id,amount] of [[B,34000],[A,8000]]){
+   const result=await (await publicationFor(id,firstToken)).json();
+   assert.equal(result.home_id,id);
+   assert.deepEqual(result.payments.map(row=>row.amount_cents),[amount]);
+  }
+  psql(`update sector6.memberships set active=false where home_id='${A}' and user_id='${u.id}';`);
+  assert.deepEqual(await ids(firstToken),[B]);
+  assert.equal((await publicationFor(A,firstToken)).status,404);
+  assert.equal((await (await publicationFor(B,firstToken)).json()).payments[0].amount_cents,34000);
+  psql(`begin;
+   delete from sector6_pilot_private.scope where home_id='${B}' and user_id='${u.id}';
+   update sector6.memberships set active=true where home_id='${A}' and user_id='${u.id}';
+   commit;`);
+  assert.equal((await publicationFor(B,firstToken)).status,404);
+  assert.deepEqual(await ids(firstToken),[A]);
+  console.log('PASS: real local Auth over TLS, two homes, membership and scope independently revoked');
   await first.signOut();assert.equal((await secureRequest(path,firstToken)).status,401);await second.signOut();
   console.log('PASS: real GoTrue, TLS PostgreSQL and restricted pilot runtime with account isolation and revocation');
   // Full chain in one synthetic lab: native SDK -> GoTrue -> restricted TLS

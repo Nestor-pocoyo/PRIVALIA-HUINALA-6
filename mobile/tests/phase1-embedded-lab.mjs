@@ -51,10 +51,7 @@ try{
   const second='10000000-0000-4000-8000-000000000602';
   await db.exec('reset role; begin');
   await db.exec(await script(new URL('014_membership_limits_lab.sql',root)));
-  await db.exec(`
-   alter table sector6_pilot_private.pilot_home drop column singleton;
-   alter table sector6_pilot_private.pilot_home add column slot smallint not null default 1 primary key check(slot in (1,2));
-  `);
+  await db.exec(await script(new URL('./pilot-two-homes.sql',import.meta.url)));
   await db.query('insert into sector6.homes(id,street,house_number) values ($1,$2,$3)',[second,'Synthetic','B']);
   await db.query('insert into sector6.memberships(home_id,user_id,active,home_slot,user_slot) values ($1,$2,true,1,2)',[second,a]);
   await db.query('insert into sector6.home_source_refs values ($1,$2)',['LAB-PHASE1-B',second]);

@@ -24,7 +24,7 @@ La dirección técnica comprueba la rama y las dependencias, distribuye archivos
 
 ### Próximo caso verificable
 
-Ya se cubrió la revocación durante una descarga con dos viviendas y adaptadores simulados. Revisar la configuración de dos viviendas de tests/phase1-embedded-lab.mjs y reutilizarla en un laboratorio aislado con PostgreSQL y autenticación local. Mantener el piloto predeterminado de una vivienda y comprobar ambos límites de membresía. Si no se dispone de ese entorno, avanzar en la comparación de Inicio con la referencia B y verificar el acceso a solicitudes y regularización desde Inicio.
+Revisar el resultado del flujo local de autenticación para la prueba de dos viviendas, límites y revocación en PostgreSQL con TLS. Si falla, revisar el paso concreto antes de repetir. El laboratorio embebido y la prueba de Inicio usan datos sintéticos. Los accesos a Mi vivienda, Regularización, Recibos y Mis solicitudes ya están conectados. A continuación revisar la cabecera, los avisos y la tarjeta de mejoras con la referencia B y los activos oficiales disponibles. Mantener la separación entre datos de demostración y privados.
 
 ## Historial del 12 de diciembre
 

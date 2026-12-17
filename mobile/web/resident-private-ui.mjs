@@ -15,9 +15,22 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
   ['profile','Perfil','M15.5 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M5 21v-3a7 7 0 0 1 14 0v3']
  ];
  let tab='home',masked=false;
- function switchTab(key){
+ const shortcuts=[
+  ['status','Mi vivienda',tabs[0][2]],
+  ['payments','Regularización','m12 3 9 5-9 5-9-5zm-9 9 9 5 9-5m-18 4 9 5 9-5','plan'],
+  ['receipts','Recibos',tabs[3][2]],
+  ['profile','Mis solicitudes','M20 11.5a8 8 0 0 1-8 8H5l1.8-3A8 8 0 1 1 20 11.5zM9 11h6','requests']
+ ];
+ function switchTab(key,panel){
   if(disposed||busy)return;
   tab=key;render();
+  const target=panel&&root.querySelector('[data-program="'+panel+'"]');
+  if(target){
+   target.open=true;
+   target.querySelector('summary').focus({preventScroll:true});
+   target.scrollIntoView({block:'start'});
+   return;
+  }
   const title=root.querySelector('h1');
   if(title){title.tabIndex=-1;title.focus({preventScroll:true});d.defaultView.scrollTo(0,0)}
  }
@@ -74,12 +87,14 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
   }
   if(tab==='profile'||tab==='payments'){
    const requests=group('Mis solicitudes');
+   requests.setAttribute('data-program','requests');
    if(!programs?.requests.length)requests.append(el('p','No hay solicitudes de regularización o prórroga publicadas para esta cuenta.','muted'));
    else for(const row of programs.requests)line(requests,(row.kind==='extension'?'Prórroga':'Regularización')+' · '+row.folio,labels[row.status]);
   }
   if(tab!=='payments')return;
   const rows=programs?.installments??[];
   const plan=group('Regularización'+(rows.length?' · '+rows.filter(r=>r.status==='paid').length+' de '+rows.length+' pagos confirmados':''));
+  plan.setAttribute('data-program','plan');
   if(!rows.length)plan.append(el('p','Sin calendario publicado. Tesorería debe confirmar el convenio y sus fechas.','muted'));
   for(const r of rows)line(plan,'Pago '+r.number+' · '+date(r.due),labels[r.status]+' · '+money(r.amount_cents));
   const a=programs?.annual;
@@ -192,9 +207,9 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
     card.append(bar);
    }
    const links=el('div',undefined,'resident-links');
-   for(const [key,name,path] of tabs){
-    if(key==='home')continue;
-    const link=button('',()=>switchTab(key),'resident-link');
+   links.setAttribute('role','group');links.setAttribute('aria-label','Accesos rápidos');
+   for(const [key,name,path,panel] of shortcuts){
+    const link=button('',()=>switchTab(key,panel),'resident-link');
     link.setAttribute('aria-label','Abrir '+name);
     link.append(makeIcon(path,'shortcut-icon'),el('span',name));links.append(link);
    }
