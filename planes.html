@@ -4465,6 +4465,7 @@ function fillInstallmentPayments() {
   $("installmentPayments").innerHTML = Array.from({ length: plan.maxPayments }, (_, i) => i + 1)
     .map((n) => `<option value="${n}" ${n === plan.maxPayments ? "selected" : ""}>${paymentText(n)}</option>`)
     .join("");
+  if (currentMonths >= 3) $("installmentPayments").insertAdjacentHTML('beforeend','<option value="cap500">Hasta $500 al mes</option>');
 }
 
 function updateInstallmentPreview(options = {}) {
@@ -4473,18 +4474,20 @@ function updateInstallmentPreview(options = {}) {
   if (!plan) return null;
 
   const select = $("installmentPayments");
+  const cap500=select.value==='cap500' && currentMonths>=3;
   let payments = Number(select.value || plan.maxPayments);
 
   // Nunca permitir un plazo fuera del rango autorizado.
-  payments = Math.max(1, Math.min(payments, plan.maxPayments));
-  select.value = String(payments);
+  if(cap500){const balance=debtCents(currentMonths)-discountCents(debtCents(currentMonths),plan.discount);payments=Math.ceil(balance/(50000-MONTHLY_FEE_CENTS));}
+  else {payments = Math.max(1, Math.min(payments, plan.maxPayments));select.value = String(payments);}
 
   const data = buildPlanData("installment", payments, plan.discount);
+  if(cap500){data.cap500=true;data.perPayment=50000-MONTHLY_FEE_CENTS;data.lastPayment=data.balance-data.perPayment*(payments-1);}
 
   $("installmentDiscount").textContent = `${plan.discount}%`;
   $("installmentOriginal").textContent = formatMoney(data.original);
   $("installmentBalance").textContent = formatMoney(data.balance);
-  $("installmentMax").textContent = `${plan.maxPayments} pagos`;
+  $("installmentMax").textContent = cap500 ? `${payments} pagos` : `${plan.maxPayments} pagos`;
   const savingsEl = $("installmentSavings");
   if (savingsEl) savingsEl.textContent = `Ahorras ${formatMoney(data.savings)}`;
   const commitmentEl = $("installmentCommitment");
@@ -4544,7 +4547,7 @@ function syncSelectedInstallment(data) {
   let rounding = "";
   if (data.lastPayment !== data.perPayment) {
     rounding =
-      ` El último pago del convenio será de <b>${formatMoney(data.lastPayment)}</b> para ajustar centavos.`;
+      ` El último pago del convenio será de <b>${formatMoney(data.lastPayment)}</b> para liquidar el saldo.`;
   }
 
   $("chosenCurrent").innerHTML =
@@ -4678,7 +4681,7 @@ async function choosePlan(data) {
 
   if (data.type === "installment") {
     const rounding = data.lastPayment !== data.perPayment
-      ? ` El último pago del convenio será de <b>${formatMoney(data.lastPayment)}</b> para ajustar centavos.`
+      ? ` El último pago del convenio será de <b>${formatMoney(data.lastPayment)}</b> para liquidar el saldo.`
       : "";
     $("chosenCurrent").innerHTML =
       `<b>Durante el convenio:</b> ${formatMoney(data.perPayment)} del convenio + ` +
@@ -5052,7 +5055,7 @@ document.addEventListener("visibilitychange", () => {
         street:el("streetSelect")?.value||"",
         house:el("houseSelect")?.value||"",
         months:Number(el("monthsSelect")?.value||0),
-        plan:selectedPlan?{type:selectedPlan.type,payments:selectedPlan.payments,discount:selectedPlan.discount}:null,
+        plan:selectedPlan?{type:selectedPlan.type,payments:selectedPlan.payments,discount:selectedPlan.discount,cap500:!!selectedPlan.cap500}:null,
         savedAt:Date.now()
       };
       sessionStorage.setItem(STORAGE_KEY,JSON.stringify(data));
@@ -5080,6 +5083,7 @@ document.addEventListener("visibilitychange", () => {
         renderOptions({deferReveal:false});
         if(draft.plan){
           const data=buildPlanData(draft.plan.type,Number(draft.plan.payments),Number(draft.plan.discount));
+          if(draft.plan.cap500&&data.type==='installment'&&currentMonths>=3){data.cap500=true;data.payments=Math.ceil(data.balance/(50000-MONTHLY_FEE_CENTS));data.perPayment=50000-MONTHLY_FEE_CENTS;data.lastPayment=data.balance-data.perPayment*(data.payments-1);el('installmentPayments').value='cap500';}
           await choosePlan(data);
           updateMobilePlanBar();
         }
