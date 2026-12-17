@@ -24,7 +24,7 @@ La dirección técnica comprueba la rama y las dependencias, distribuye archivos
 
 ### Próximo caso verificable
 
-Revisar el resultado del flujo local de autenticación para la prueba de dos viviendas, límites y revocación en PostgreSQL con TLS. Si falla, revisar el paso concreto antes de repetir. El laboratorio embebido y la prueba de Inicio usan datos sintéticos. Los accesos a Mi vivienda, Regularización, Recibos y Mis solicitudes ya están conectados. A continuación revisar la cabecera, los avisos y la tarjeta de mejoras con la referencia B y los activos oficiales disponibles. Mantener la separación entre datos de demostración y privados.
+La prueba de dos viviendas con GoTrue y PostgreSQL por TLS pasó en el laboratorio de GitHub en 2d892dc. Verificar las pruebas del cambio posterior de cabecera, portada y avisos. Para la siguiente prueba combinar la consulta de comprobantes y mensualidades con dos viviendas en el mismo laboratorio de autenticación real. Usar documentos sintéticos, comprobar la revocación durante la descarga y verificar la continuidad del acceso a la otra vivienda. Conservar el piloto por defecto. La portada del sector es ilustrativa y no acredita obras.
 
 ## Historial del 12 de diciembre
 

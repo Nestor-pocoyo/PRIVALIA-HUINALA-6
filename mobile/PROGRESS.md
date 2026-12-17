@@ -18,6 +18,12 @@ En laboratorio, `npm run check` registró 282 pruebas aprobadas, una omitida y c
 
 Base 81acf0e. Pruebas de navegación de Inicio en Chromium a 320, 390 y 430 píxeles. La prueba embebida de PostgreSQL con identidad simulada y el ensayo de límites de membresía pasaron. Se añadió una prueba de dos viviendas al flujo de autenticación local con TLS. Verificar su resultado en GitHub antes de declararla aprobada. La configuración de dos viviendas queda limitada al laboratorio. Comprobaciones locales de Node con 282 pruebas aprobadas, una omitida y cero fallidas.
 
+## Validación de dos viviendas y cabecera de Inicio · 17 de diciembre
+
+Las cinco verificaciones activadas para 2d892dc pasaron, incluidas Android, simulador iOS y [autenticación local por TLS](https://github.com/Nestor-pocoyo/PRIVALIA-HUINALA-6/actions/runs/50175539375). Se validaron dos viviendas, revocación de membresía y retirada independiente del permiso del piloto. Esta prueba usa cuentas sintéticas.
+
+La revisión posterior incorpora el logotipo oficial, el saludo, la campana, el porcentaje de cobertura y una portada del sector. Se comprobó la identidad del PNG original con SHA-256. El recorrido de Chromium y las 282 pruebas locales pasaron, con una prueba adicional omitida. Validación remota de esta segunda revisión pendiente al registrar el corte.
+
 ## Para cada nuevo corte
 
 Registrar fecha, revisión funcional, fase, cambio observable, comandos ejecutados, resultados, pruebas pendientes y próximo caso. Si no hubo cambio funcional, indicarlo. Actualizar porcentajes solo con evidencia comparable. Evitar duplicar el registro con cada ejecución sin novedades.

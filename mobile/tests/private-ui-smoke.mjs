@@ -7,6 +7,9 @@ const root=new URL('../web/',import.meta.url);
 const modules=new Set(['/resident-private-ui.mjs','/resident-private-view.mjs','/monthly-detail.mjs']);
 const server=createServer(async(req,res)=>{
  if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'}).end('<!doctype html><html lang="es" data-theme="dark"><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="app" class="app"></div>');return}
+ if(req.method==='GET'&&['/assets/logotipo_oficial_original.png','/assets/sector.png'].includes(req.url)){
+  res.writeHead(200,{'Content-Type':'image/png'}).end(await readFile(new URL('../web'+req.url,import.meta.url)));return;
+ }
  if(req.url==='/app.css'){res.writeHead(200,{'Content-Type':'text/css'}).end(await readFile(new URL('app.css',root)));return}
  if(!modules.has(req.url)){res.writeHead(404).end();return}
  res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store'}).end(await readFile(new URL(req.url.slice(1),root)));
@@ -83,13 +86,22 @@ try{
  await page.locator('.monthly-breakdown').getByText('$260.00',{exact:true}).waitFor();
  assert.equal(await page.locator('details').count(),1);
  await click('Inicio');
- await page.getByText(/<img src=x onerror=alert/).waitFor();assert.equal(await page.locator('img').count(),0);
+ await page.getByText(/<img src=x onerror=alert/).waitFor();assert.equal(await page.locator('img').count(),1);
+ const brand=page.getByRole('img',{name:'Privalia Huinalá'});
+ assert.equal(await brand.getAttribute('src'),'assets/logotipo_oficial_original.png');
+ await brand.evaluate(img=>img.decode());
+ assert.equal(await page.locator('[onerror]').count(),0);
+ await click('Ver avisos');
+ await page.getByText('No hay avisos publicados para esta vivienda.').waitFor();
  await page.getByText(/No se muestra un saldo calculado/).waitFor();await page.getByText(/pendiente de validación/).waitFor();
  await page.evaluate(()=>window.confirmMonthly());
  await click('Actualizar información');
  await page.locator('.account').getByText('$260.00',{exact:true}).waitFor();
  assert.equal(await page.locator('.account progress').getAttribute('value'),'1');
  await page.getByText(/Pago de convenio · Vence/).waitFor();
+ await click('Ver avisos');
+ assert.equal(await page.locator('.program-notices:focus').count(),1);
+ assert.equal(await page.locator('.coverage-caption b').textContent(),'50%');
  await page.getByText('Iluminación del acceso').click();
  await page.getByText('Mantenimiento de prueba').waitFor();
  const openShortcut=async(name,tab)=>{

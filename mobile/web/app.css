@@ -172,3 +172,23 @@
 .program-card .kv strong{font-size:.92rem}
 .program-notices h2{margin-top:0}
 .program-notices{border-left:3px solid var(--accent)}
+
+.private-home .mast{margin-top:4px}
+.private-home .mast h1{margin:0 0 4px;font-size:1.38rem}
+.private-home .mast .icon-button{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--surface);border:1px solid var(--line);color:var(--ink)}
+.bell-mark{display:flex}
+.private-home .note[hidden]{display:none}
+.private-home .mast>div:nth-child(2){min-width:0}
+.private-home .coverage-caption{display:flex;justify-content:space-between;gap:6px}
+.private-home .sector-heading{margin:24px 0 16px}
+.private-home .sector-cover{padding:0;overflow:hidden;border-radius:18px}
+.private-home .sector-cover summary{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-height:184px;padding:16px;color:white;list-style:none;background:linear-gradient(180deg,#150b0544 20%,#160b05e8 100%),url('assets/sector.png') center/cover}
+.sector-cover summary::-webkit-details-marker{display:none}
+.sector-cover .post-kind{margin-bottom:auto;background:#130e0ace;border-radius:6px;font-size:.76rem;font-weight:400;padding:4px 8px}
+.sector-cover summary strong{font-size:1.22rem;line-height:1.25}
+.sector-cover .post-action{font-size:.8rem;font-weight:400}
+.sector-cover summary::after{content:'›';align-self:flex-end;border:1px solid #fff9;border-radius:50%;width:40px;height:40px;display:grid;place-items:center;font-size:1.5rem;margin-top:-43px}
+.sector-cover summary strong,.sector-cover .post-action{max-width:calc(100% - 48px)}
+.sector-cover[open] summary::after{transform:rotate(90deg)}
+.sector-cover[open] .post-action{visibility:hidden}
+.private-home .sector-cover>small,.private-home .sector-cover>p{margin:14px 16px}

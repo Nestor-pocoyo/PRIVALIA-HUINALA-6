@@ -16,6 +16,9 @@ export async function checkPrivateBrowser({auth,request,users,password,pdfBytes}
    if(req.method==='GET'&&path==='/lab-entry.mjs'){
     res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store'}).end(await readFile(new URL('./private-browser-entry.mjs',import.meta.url)));return;
    }
+ if(req.method==='GET'&&['/assets/logotipo_oficial_original.png','/assets/sector.png'].includes(req.url)){
+  res.writeHead(200,{'Content-Type':'image/png'}).end(await readFile(new URL('../web'+req.url,import.meta.url)));return;
+ }
    if(req.method==='GET'&&files.has(path?.slice(1))){
     res.writeHead(200,{'Content-Type':path.endsWith('.css')?'text/css':'text/javascript','Cache-Control':'no-store'}).end(await readFile(new URL(path.slice(1),web)));return;
    }

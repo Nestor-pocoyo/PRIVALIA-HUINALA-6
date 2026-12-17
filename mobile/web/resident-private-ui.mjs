@@ -65,6 +65,21 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
    const row=el('div',undefined,'kv');row.append(el('span',title),el('strong',value));card.append(row);
   };
   if(tab==='home'){
+   if(programs?.posts?.length){
+    main.append(el('h2','En tu sector','sector-heading'));
+    const published=new Intl.DateTimeFormat('es-MX',{dateStyle:'medium',timeZone:'America/Monterrey'});
+    for(const [index,post] of programs.posts.entries()){
+     const card=group(post.title);
+     const kind=post.kind==='notice'?'Aviso':'Mejora';
+     if(index===0){
+      card.classList.add('sector-cover');
+      const summary=card.querySelector('summary');
+      summary.textContent='';
+      summary.append(el('span',kind+' · 1 / '+programs.posts.length,'post-kind'),el('strong',post.title),el('span','Leer publicación','post-action'));
+     }
+     card.append(el('small',kind+' · '+published.format(new Date(post.published_at))),el('p',post.description));
+    }
+   }
    if(programs?.notices.length){
     const notice=el('section',undefined,'card program-notices');
     notice.append(el('h2','Avisos del '+date(programs.today)));
@@ -73,15 +88,6 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
      notice.append(el('p',name+' · Vence el '+date(item.due)));
     }
     notice.append(button('Consultar pagos',()=>switchTab('payments'),'secondary'));main.append(notice);
-   }
-   if(programs?.posts?.length){
-    main.append(el('h2','En tu sector'));
-    const published=new Intl.DateTimeFormat('es-MX',{dateStyle:'medium',timeZone:'America/Monterrey'});
-    for(const post of programs.posts){
-     const card=group(post.title);
-     const kind=post.kind==='notice'?'Aviso':'Mejora';
-     card.append(el('small',kind+' · '+published.format(new Date(post.published_at))),el('p',post.description));
-    }
    }
    return;
   }
@@ -109,7 +115,8 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
 
   if(disposed)return;
   root.replaceChildren();const main=el('main',undefined,'content private-resident');root.append(main);
-  main.append(el('h1','Sector 6 · Mi vivienda'));
+  const header=el('header'),title=el('h1','Sector 6 · Mi vivienda');
+  header.append(title);main.append(header);
   if(message){const p=el('p',message,'note');p.setAttribute('role','status');main.append(p)}
   recoveryShown=recovery?.state().status==='recovery_ready';
   if(recoveryShown){
@@ -145,7 +152,7 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
   const logout=button('Cerrar sesión',()=>void run(()=>session.signOut(),'La sesión local se cerró, pero no se confirmó el cierre remoto.'),'secondary');
   if(view.mode==='publication'){
    navigation();
-   main.querySelector('h1').textContent=tabs.find(([key])=>key===tab)[1];
+   title.textContent=tabs.find(([key])=>key===tab)[1];
    main.classList.add('private-'+tab);
   }else tab='home';
   const profile=tab==='profile';
@@ -191,16 +198,38 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
   const coverage=total&&(total.covered+' de '+total.count+' mensualidades cubiertas');
   if(tab!=='receipts')receiptList=null;
   if(home){
+   header.className='mast';
+   const brand=el('div',undefined,'logo-frame small'),logo=el('img',undefined,'official-logo');
+   logo.alt='Privalia Huinalá';logo.src='assets/logotipo_oficial_original.png';
+   brand.append(logo);
+   const greeting=el('div');title.textContent='Hola, residente';
+   greeting.append(title,el('small',view.home.label+' · Sector VI'));
+   const empty=el('p','No hay avisos publicados para esta vivienda.','note');
+   empty.hidden=true;
+   const bell=button('',()=>{
+    const notice=main.querySelector('.program-notices')||main.querySelector('.sector-heading')||empty;
+    notice.hidden=false;notice.tabIndex=-1;notice.focus({preventScroll:true});
+    notice.scrollIntoView({block:'center'});
+   },'icon-button');
+   bell.setAttribute('aria-label','Ver avisos');
+   bell.append(makeIcon('M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zm5 3a2 2 0 0 0 4 0','bell-mark'));
+   header.append(brand,greeting,bell);
+   main.append(empty);
    const card=el('section',undefined,'account');
    const head=el('div',undefined,'kv');
-   head.append(el('b','Cuenta residencial'),button(masked?'Mostrar importes':'Ocultar importes',()=>{
+   const visibility=button('',()=>{
     masked=!masked;render();root.querySelector('.account button')?.focus({preventScroll:true});
-   },'text-button'));
+   },'text-button');
+   visibility.setAttribute('aria-label',masked?'Mostrar importes':'Ocultar importes');
+   visibility.append(makeIcon('M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'+(masked?'M3 3L21 21':''),'bell-mark'));
+   head.append(el('b','Cuenta residencial'),visibility);
    const body=el('div',undefined,'kv'),address=el('div');
-   if(total)address.append(el('small',view.home.label),el('small','Saldo de mensualidades'),el('strong',amount));
-   else address.append(el('small','Vivienda seleccionada'),el('strong',view.home.label));
+   if(total)address.append(el('small','Saldo de mensualidades'),el('strong',amount));
+   else address.append(el('small','Saldo de mensualidades'),el('strong','Por confirmar'));
    body.append(address,button('Ver pagos',()=>switchTab('payments'),'account-link'));
-   card.append(head,body,el('small',coverage||'Saldo pendiente de conciliación'));
+   const covered=el('small',coverage||'Saldo pendiente de conciliación','coverage-caption');
+   if(total?.count)covered.append(el('b',Math.round(100*total.covered/total.count)+'%'));
+   card.append(head,body,covered);
    if(total){
     const bar=el('progress');bar.max=total.count;bar.value=total.covered;
     bar.setAttribute('aria-label',coverage);
@@ -226,10 +255,10 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
   }else if(tab==='payments'){
    main.append(el('p','Saldo pendiente de conciliación','note'));
   }
+  if(home||tab==='payments')programCards(main,view.programs);
   if(total&&(home||tab==='payments'||tab==='status')){
    main.append(el('p','El saldo incluye solo las mensualidades registradas. Puede incluir cuotas aún no vencidas.','note'));
   }
-  if(home||tab==='payments')programCards(main,view.programs);
   if(home||tab==='status'){
    main.append(el('p','Última publicación: '+new Intl.DateTimeFormat('es-MX',{dateStyle:'medium',timeZone:'America/Monterrey'}).format(new Date(view.publishedAt)),'muted'));
    if(!total)main.append(el('p','Información publicada por Tesorería, pendiente de conciliación. No se muestra un saldo calculado.','note'));
