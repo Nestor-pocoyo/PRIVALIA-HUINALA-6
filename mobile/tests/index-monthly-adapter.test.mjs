@@ -38,3 +38,25 @@ const cases=[
  ['fractional cent',s=>s.rows[1].amount=80.001,'INVALID_AMOUNT']
 ];
 for(const [name,change,msg] of cases)test(name,()=>{const s=fixture();change(s);assert.throws(()=>buildMonthlySubset(s),{message:msg})});
+
+const link={home:'SYNTHETIC HOME',source_ref:'R1',payment_ref:'P1',folio:'001',issued_on:'2026-02-04',status:'issued',amount_cents:8000};
+test('explicit links preserve totals and stable digest across reorder and reissue',()=>{
+ const receiptLinks=[link,{...link,source_ref:'R0',folio:'F0',status:'void'}];
+ const {snapshot,report}=buildMonthlySubset({...fixture(),receiptLinks});
+ assert.equal(report.confirmed_payments_cents,8000);
+ assert.deepEqual(snapshot.receipts[1],{home_ref:'DEMO-A',source_ref:'R1',payment_ref:'P1',folio:'001',issued_on:'2026-02-04',status:'issued'});
+ assert.equal(buildMonthlySubset({...fixture(),receiptLinks:receiptLinks.reverse()}).report.digest,report.digest);
+});
+for(const [label,change,error] of [
+ ['other home',{home:'B'},/INVALID_RECEIPT_LINK/],
+ ['extra data',{path:'private'},/INVALID_RECEIPT_LINK/],
+ ['different amount',{amount_cents:8001},/RECEIPT_PAYMENT_MISMATCH/],
+ ['historical coverage',{payment_ref:'H1',amount_cents:34000},/RECEIPT_PAYMENT_MISMATCH/],
+ ['void payment',{payment_ref:'P2',amount_cents:2000},/UNCONFIRMED_RECEIPT/],
+ ['early issue',{issued_on:'2026-02-03'},/RECEIPT_BEFORE_PAYMENT/]
+])test('reject receipt with '+label,()=>assert.throws(()=>buildMonthlySubset({...fixture(),receiptLinks:[{...link,...change}]}),error));
+test('reject duplicate folios or two active receipts per payment',()=>{
+ for(const change of [{folio:' 1 ',status:'void'},{folio:'002'}]){
+  assert.throws(()=>buildMonthlySubset({...fixture(),receiptLinks:[link,{...link,...change,source_ref:'R2'}]}),/AMBIGUOUS_RECEIPT/);
+ }
+});

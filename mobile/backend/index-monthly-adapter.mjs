@@ -32,7 +32,7 @@ function mxn(v){
 // fees and expectedCoverage must come from an approved source, not app defaults.
 // expectedCoverage is the authoritative monthly covered/uncovered flag from INDEX.
 // No writes or network. Whole subset fails closed if any row cannot be reconciled.
-export function buildMonthlySubset({batchId,homeRef,sourceHome,fees,expectedCoverage,rows}={}){
+export function buildMonthlySubset({batchId,homeRef,sourceHome,fees,expectedCoverage,rows,receiptLinks=[]}={}){
  if(!ref(batchId)||!ref(homeRef)||typeof sourceHome!=='string'||!sourceHome.trim()||
  !Array.isArray(fees)||!fees.length||fees.length>240||!Array.isArray(expectedCoverage)||!Array.isArray(rows)||rows.length>100000)fail('INVALID_INPUT');
  const charges=[],payments=[],allocations=[],historical_coverage=[],receipts=[],byPeriod=new Map(),seen=new Set(),expected=new Map();
@@ -80,6 +80,24 @@ export function buildMonthlySubset({batchId,homeRef,sourceHome,fees,expectedCove
   target.remaining-=amount;
  }
  for(const [p,t] of byPeriod)if((t.remaining===0)!==expected.get(p))fail('INDEX_COVERAGE_MISMATCH');
+ // Only explicit, previously projected links. Never infer from dates or amounts.
+ if(!Array.isArray(receiptLinks)||receiptLinks.length>100000)fail('INVALID_RECEIPT_LINKS');
+ const byPayment=new Map(payments.map(p=>[p.source_ref,p])),active=new Set(),folios=new Set();
+ const fields=['home','source_ref','payment_ref','folio','issued_on','status','amount_cents'];
+ for(const link of receiptLinks){
+  if(!link||Object.keys(link).length!==fields.length||!fields.every(k=>Object.hasOwn(link,k))||
+     link.home!==sourceHome||!ref(link.source_ref)||!ref(link.payment_ref)||
+     typeof link.folio!=='string'||link.folio.length>120||!iso(link.issued_on))fail('INVALID_RECEIPT_LINK');
+  const {source_ref,payment_ref,folio,issued_on,status,amount_cents}=link;
+  const payment=byPayment.get(payment_ref);
+  if(!payment||payment.amount_cents!==amount_cents)fail('RECEIPT_PAYMENT_MISMATCH');
+  const key=folio.trim().normalize('NFC').toUpperCase().replace(/^0+(?=\d+$)/,'');
+  if(folios.has(key)||(status==='issued'&&active.has(payment_ref)))fail('AMBIGUOUS_RECEIPT');
+  folios.add(key);
+  if(status==='issued')active.add(payment_ref);
+  receipts.push({home_ref:homeRef,source_ref,payment_ref,folio,issued_on,status});
+ }
+ receipts.sort((a,b)=>a.source_ref<b.source_ref?-1:a.source_ref>b.source_ref?1:0);
  const snapshot={version:2,batch_id:batchId,charges,payments,allocations,historical_coverage,receipts};
  return {snapshot,report:inspectSnapshotV2(snapshot)};
 }

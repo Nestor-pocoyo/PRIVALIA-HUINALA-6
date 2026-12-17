@@ -18,7 +18,6 @@ import {createNativeResidentRuntime} from '../web/native-resident-runtime.mjs';
 import {createClient} from '@supabase/supabase-js';
 import {privateResidentView} from '../web/resident-private-view.mjs';
 import {buildMonthlySubset} from '../backend/index-monthly-adapter.mjs';
-import {inspectSnapshotV2} from '../backend/sync-contract-v2.mjs';
 import {createReceiptDownload} from '../backend/receipt-download.mjs';
 import {checkPrivateBrowser} from './private-real-browser.mjs';
 const config=JSON.parse(readFileSync(process.argv[2],'utf8'));
@@ -65,18 +64,16 @@ notify pgrst, 'reload schema';
 commit;`);
 // Synthetic INDEX-shaped rows: no resident or production data. Explicit period and coverage.
 const periods=['2026-01-01','2026-02-01'];
-const {snapshot}=buildMonthlySubset({
+const {snapshot,report}=buildMonthlySubset({
  batchId:'LAB-MONTHLY-A',homeRef:'DEMO-A',sourceHome:'DEMO-A',
  fees:periods.map(period=>({period,amount_cents:34000})),
  expectedCoverage:[{period:periods[0],covered:true},{period:periods[1],covered:false}],
  rows:[
  {home:'DEMO-A',source_ref:'LAB-LEGACY',date:'2026-01-02',coverYear:2026,coverMonth:1,concept:'Mensualidad',status:'Aplicado',amount:0,legacyPreviousBoard:true,originalAmount:340},
  {home:'DEMO-A',source_ref:'LAB-PARTIAL',date:'2026-02-02',coverYear:2026,coverMonth:2,concept:'Mensualidad',status:'Aplicado',amount:80}
- ]
+ ],
+ receiptLinks:[{home:'DEMO-A',source_ref:'LAB-RECEIPT',payment_ref:'LAB-PARTIAL',folio:'LAB-F1',issued_on:'2026-02-02',status:'issued',amount_cents:8000}]
 });
-// Receipt linkage is explicitly supplied by the synthetic test fixture, not inferred by the adapter.
-snapshot.receipts.push({home_ref:'DEMO-A',source_ref:'LAB-RECEIPT',payment_ref:'LAB-PARTIAL',folio:'LAB-F1',issued_on:'2026-02-02',status:'issued'});
-const report=inspectSnapshotV2(snapshot);
 assert.equal(report.confirmed_payments_cents,8000);
 assert.equal(report.historical_coverage_cents,34000);
 assert.equal(report.outstanding_cents,26000);

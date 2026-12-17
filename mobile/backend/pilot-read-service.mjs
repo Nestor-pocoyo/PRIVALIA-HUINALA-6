@@ -1,13 +1,14 @@
 // Server-side pilot only. No REST schema exposure, privileged API key, or arbitrary SQL.
 // db must connect with a dedicated least-privilege login granted only sector6_pilot_server.
 // Use a TLS-verified connection and bounded query timeouts; deployment is explicit.
+import {createPrivateReceiptDownload} from './private-receipt-storage.mjs';
 import {createVerifiedSession} from './verified-session.mjs';
 import {createPortalPublicationReader} from './portal-publication-reader.mjs';
 import {createResidentHttpHandler} from './resident-http.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIST='select sector6_pilot_private.list_homes($1::uuid) as homes';
 const PUBLICATION='select sector6_pilot_private.read_publication($1::uuid,$2::uuid) as publication';
-export function createPilotReadService({projectUrl,publishableKey,db,checkSession,allowedOrigin,allowedOrigins,fetchImpl=globalThis.fetch,maxHomes=1}={}){
+export function createPilotReadService({projectUrl,publishableKey,db,checkSession,allowedOrigin,allowedOrigins,fetchImpl=globalThis.fetch,maxHomes=1,receiptStorage}={}){
  // The trusted session checker must consult current server-side session state.
  // No fallback to token expiry or a successful /user response alone.
  if(typeof db?.query!=='function'||typeof checkSession!=='function'||![1,2].includes(maxHomes))throw Error('INVALID_CONFIG');
@@ -46,6 +47,32 @@ export function createPilotReadService({projectUrl,publishableKey,db,checkSessio
   // source_key is internal provenance, not a client requirement.
   return {...p,payments:p.payments.map(({source_key,...row})=>row)};
  };
- // Receipts are deliberately disabled until original object access is validated.
- return createResidentHttpHandler({gateway,readPublication,allowedOrigin,allowedOrigins});
+ // Only the server can opt in. Keep the pilot SQL allowlist and DB role unchanged.
+ // Eligibility is a separately authorized reader, never a request parameter.
+ let downloadReceipt;
+ if(receiptStorage!==undefined){
+  const {eligibility,manifestDb,bucket,getStorageAccessToken}=receiptStorage??{};
+  if(typeof eligibility?.listEligibleReceipts!=='function'||typeof eligibility?.getEligibleReceipt!=='function'||
+     manifestDb===db)throw Error('INVALID_CONFIG');
+  const requireScope=async(token,homeId)=>{
+   if(!(await gateway.listHomes(token)).some(home=>home.id===homeId))throw Error('HOME_UNAVAILABLE');
+  };
+  gateway.listEligibleReceipts=async(token,homeId)=>{
+   await requireScope(token,homeId);
+   // The HTTP handler checks membership again after listing.
+   return eligibility.listEligibleReceipts(token,homeId);
+  };
+  const scoped={
+   async getEligibleReceipt(token,homeId,receiptId){
+    await requireScope(token,homeId);
+    const row=await eligibility.getEligibleReceipt(token,homeId,receiptId);
+    await requireScope(token,homeId);
+    return row;
+   }
+  };
+  downloadReceipt=createPrivateReceiptDownload({
+   gateway:scoped,projectUrl,publishableKey,fetchImpl,manifestDb,bucket,getStorageAccessToken
+  });
+ }
+ return createResidentHttpHandler({gateway,readPublication,allowedOrigin,allowedOrigins,downloadReceipt});
 }
