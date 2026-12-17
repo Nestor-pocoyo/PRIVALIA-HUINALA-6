@@ -173,9 +173,29 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
    main.append(button('Consultar comprobantes',()=>{tab='receipts';void run(async()=>{const current=generation;const rows=await session.listReceipts();if(current===generation&&!disposed)receiptList={home:view.home.id,rows}},'No fue posible consultar los comprobantes.','Consultando comprobantes…')},'secondary'));
    if(receiptList){
     if(!receiptList.rows.length)main.append(el('p','No hay comprobantes elegibles.'));
+    const search=el('input');
+    search.type='search';search.autocomplete='off';
+    search.placeholder='Buscar por folio o fecha';
+    search.setAttribute('aria-label',search.placeholder);
+    const result=el('p',undefined,'muted');
+    result.setAttribute('role','status');
+    const cards=[];
+    const fold=value=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+    function filter(){
+     const term=fold(search.value||'');
+     let count=0;
+     for(const {row,key} of cards){
+      row.hidden=!key.includes(term);
+      if(!row.hidden)count++;
+     }
+     result.textContent=count===0?'Sin coincidencias':count===1?'1 comprobante':count+' comprobantes';
+    }
+    if(receiptList.rows.length)main.append(search,result);
     for(const r of receiptList.rows){
      const row=el('section',undefined,'card');
-     row.append(el('strong','Folio '+r.folio),el('small','Archivo sujeto a verificación al descargar.'));
+     const date=r.date?new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(r.date)):'Fecha no disponible';
+     cards.push({row,key:fold([r.folio,date,r.date,r.date?.split('-').reverse().join('/')].join(' '))});
+     row.append(el('strong','Folio '+r.folio),el('p',date),el('small','Archivo sujeto a verificación al descargar.'));
      row.append(button('Descargar PDF · '+r.folio,()=>void run(async()=>{
       const current=generation,bytes=await session.downloadReceipt(r.id);
       if(disposed||current!==generation||session.state().selected!==view.home.id)return;
@@ -185,6 +205,8 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
      },'El comprobante no está disponible o tu acceso no está autorizado.','Verificando comprobante…'),'secondary'));
      main.append(row);
     }
+    search.addEventListener('input',filter);
+    filter();
    }
   }
   if(home||tab==='receipts')main.append(logout);

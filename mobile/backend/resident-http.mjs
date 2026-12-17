@@ -51,7 +51,18 @@ export function createResidentHttpHandler({gateway,readPublication,downloadRecei
    if(list){
     const rows=await gateway.listEligibleReceipts(token,listing[1]);
     if(!Array.isArray(rows)||rows.length>500)throw Error('INVALID_RECEIPTS');
-    send(200,{home_id:listing[1],receipts:rows.map(r=>({receipt_id:r.receipt_id,home_id:r.home_id,folio:r.folio,issued_on:r.issued_on,issued_at:r.issued_at,availability:'unchecked'}))});return;
+    const seen=new Set();
+    const receipts=rows.map(r=>{
+     if(r?.home_id!==listing[1])throw Error('HOME_UNAVAILABLE');
+     if(typeof r.receipt_id!=='string'||!UUID.test(r.receipt_id)||seen.has(r.receipt_id.toLowerCase())||
+        typeof r.folio!=='string'||!r.folio.trim()||r.folio.length>120)throw Error('INVALID_RECEIPTS');
+     seen.add(r.receipt_id.toLowerCase());
+     return {receipt_id:r.receipt_id,home_id:r.home_id,folio:r.folio,issued_on:r.issued_on,issued_at:r.issued_at,availability:'unchecked'};
+    });
+    // A household grant may have been revoked while reading the receipt list.
+    const linked=await gateway.listHomes(token);
+    if(!linked.some(h=>h.id===listing[1]))throw Error('HOME_UNAVAILABLE');
+    send(200,{home_id:listing[1],receipts});return;
    }
    const result=homes?{homes:await gateway.listHomes(token)}:await readPublication(token,match[1]);
    // Only the authenticated detail gateway can supply monthly charge data.

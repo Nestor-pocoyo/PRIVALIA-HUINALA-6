@@ -27,3 +27,25 @@ test('HTTP PDF response requires bearer, no caching, no storage path; disabled r
   assert.equal((await fetch(path.replace(H,'10000000-0000-4000-8000-000000000002'),{headers:{Authorization:'Bearer '+T}})).status,404);
  }finally{srv.closeAllConnections();await new Promise(r=>srv.close(r))}
 });
+test('private listing rechecks membership and suppresses foreign and duplicate metadata',async()=>{
+ const entry={home_id:H,receipt_id:R,folio:'LAB-A',issued_on:'2026-02-01',issued_at:null,object_key:'internal'};
+ let linked=true,rows=[entry];
+ const gateway={async listEligibleReceipts(){return rows},async listHomes(){return linked?[{id:H}]:[]}};
+ const server=createServer(createResidentHttpHandler({gateway,readPublication:async()=>({}),downloadReceipt:async()=>bytes}));
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const read=()=>fetch('http://127.0.0.1:'+server.address().port+'/v1/resident/homes/'+H+'/receipts',{headers:{Authorization:'Bearer '+T}});
+ try{
+  const response=await read();
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('cache-control'),/no-store/);
+  const data=await response.json();
+  assert.equal(data.receipts[0].issued_on,entry.issued_on);
+  assert.equal(data.receipts[0].object_key,undefined);
+  for(const [allowed,items,status] of [[false,[entry],404],[true,[{...entry,home_id:R}],404],[true,[entry,entry],503]]){
+   linked=allowed;rows=items;
+   const rejected=await read();
+   assert.equal(rejected.status,status);
+   assert.doesNotMatch(await rejected.text(),/LAB-A|internal/);
+  }
+ }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
+});

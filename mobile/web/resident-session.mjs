@@ -73,9 +73,20 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
    if(data?.home_id!==id||!Array.isArray(data.receipts)||data.receipts.length>500)fail('INVALID_RESPONSE');
    const seen=new Set();
    return data.receipts.map(r=>{
-    if(r?.home_id!==id||typeof r.receipt_id!=='string'||!UUID.test(r.receipt_id)||seen.has(r.receipt_id)||typeof r.folio!=='string'||!r.folio.trim()||r.folio.length>120||r.availability!=='unchecked')fail('INVALID_RESPONSE');
-    seen.add(r.receipt_id);return {id:r.receipt_id,folio:r.folio};
-   });
+    if(r?.home_id!==id||typeof r.receipt_id!=='string'||!UUID.test(r.receipt_id)||seen.has(r.receipt_id.toLowerCase())||typeof r.folio!=='string'||!r.folio.trim()||r.folio.length>120||r.availability!=='unchecked')fail('INVALID_RESPONSE');
+    seen.add(r.receipt_id.toLowerCase());
+    const receipt={id:r.receipt_id,folio:r.folio};
+    if(r.issued_on!=null){
+     if(typeof r.issued_on!=='string'||!/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(r.issued_on)||
+        !Number.isFinite(Date.parse(r.issued_on))||new Date(r.issued_on).toISOString().slice(0,10)!==r.issued_on)fail('INVALID_RESPONSE');
+     receipt.date=r.issued_on;
+    }else if(r.issued_at!=null){
+     if(typeof r.issued_at!=='string'||!/(?:Z|[+-][0-9]{2}:[0-9]{2})$/.test(r.issued_at)||!Number.isFinite(Date.parse(r.issued_at)))fail('INVALID_RESPONSE');
+     const fields=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Monterrey',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(r.issued_at));
+     receipt.date=['year','month','day'].map(k=>fields.find(f=>f.type===k).value).join('-');
+    }
+    return receipt;
+   }).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||a.folio.localeCompare(b.folio,'es-MX',{numeric:true}));
   },
   async downloadReceipt(receiptId){
    const id=requireSelected(),current=epoch;

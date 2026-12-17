@@ -28,3 +28,11 @@ test('in-flight download cannot survive logout',async()=>{
  const s=await setup(()=>new Promise(r=>{release=r}));
  const pending=s.downloadReceipt(R);await s.signOut();release(pdfResponse());await assert.rejects(pending,/SESSION_CHANGED/);
 });
+test('sort receipts by issue date, using Monterrey time for timestamps',async()=>{
+ const entry={home_id:H,receipt_id:R,folio:'A',availability:'unchecked'};
+ let receipts=[{...entry,issued_at:'2026-02-02T02:00:00Z'},{...entry,receipt_id:H,folio:'B',issued_on:'2026-02-02'}];
+ const s=await setup(()=>Response.json({home_id:H,receipts}));
+ assert.deepEqual(await s.listReceipts(),[{id:H,folio:'B',date:'2026-02-02'},{id:R,folio:'A',date:'2026-02-01'}]);
+ receipts=[{...entry,issued_on:'2026-02-30'}];
+ await assert.rejects(s.listReceipts(),/INVALID_RESPONSE/);
+});

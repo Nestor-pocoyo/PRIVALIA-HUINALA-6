@@ -23,7 +23,7 @@ try{
    {home_id:'A',period:'2026-02-01',amount_cents:34000,applied_cents:8000,historical_coverage_cents:0,outstanding_cents:26000,coverage_status:'partial_payment'}
   ],payments:[{amount_cents:8000,concept:'<img src=x onerror=alert(1)>',status:'Aplicado',receipt_availability:'unchecked'}]};
   const session={state:()=>structuredClone(s),async signIn(email,password){if(password!=='synthetic-only')throw Error('AUTH_REQUIRED');s={...empty(),status:'authenticated',homes:[home,{...home,id:'B',house_number:'B'}]}},async selectHome(id){if(!['A','B'].includes(id))throw Error('HOME_UNAVAILABLE');await new Promise(r=>{release=r;setTimeout(r,30)});if(s.status!=='authenticated')throw Error('SESSION_CHANGED');s.selected=id;s.publication=id==='A'?publication:{...publication,home_id:'B',monthly_total:null,monthly_details:[],monthly_status:{'2026-01':'Pendiente'},payments:[]}},
-   async listReceipts(){return [{id:'1',folio:'LAB-'+s.selected}]},
+   async listReceipts(){return [{id:'1',folio:'LAB-'+s.selected,date:'2026-02-01'}]},
    async downloadReceipt(id){
     if(s.selected!=='A'||id!=='1')throw Error('UNAVAILABLE');
     return new TextEncoder().encode('%PDF-1.4 LAB-A');
@@ -85,6 +85,15 @@ try{
  await click('Recibos');
  await click('Consultar comprobantes');
  await page.getByText('Folio LAB-A').waitFor();
+ const search=page.getByRole('searchbox');
+ for(const term of ['lab-a','01/02/2026','febrero','2026-02-01']){
+  await search.fill(term);
+  assert.ok(await page.getByText('Folio LAB-A').isVisible());
+ }
+ await search.fill('otra fecha');
+ await page.getByText('Sin coincidencias').waitFor();
+ assert.equal(await page.getByText('Folio LAB-A').isVisible(),false);
+ await search.fill('');
  const [download]=await Promise.all([page.waitForEvent('download'),click('Descargar PDF · LAB-A')]);
  assert.equal(await readFile(await download.path(),'utf8'),'%PDF-1.4 LAB-A');
  await download.delete();
@@ -105,6 +114,7 @@ try{
  await page.getByText('No hay movimientos publicados.').waitFor();
  await click('Consultar comprobantes');
  await page.getByText('Folio LAB-B').waitFor();
+ assert.equal(await search.inputValue(),'');
  await click('Descargar PDF · LAB-B');
  await page.getByText(/El comprobante no está disponible/).waitFor();
  assert.equal(await page.getByText('Folio LAB-B').count(),0);
