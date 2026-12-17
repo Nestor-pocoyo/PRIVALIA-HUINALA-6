@@ -165,3 +165,8 @@
 .private-home .account .kv small{display:block}
 .private-home .account .kv small+small{margin-top:8px}
 .private-payments input[type=search]{margin-bottom:12px}
+.program-card summary{color:var(--accent)}
+.program-card .kv{display:flex;justify-content:space-between;gap:6px}
+.program-card .kv strong{font-size:.92rem}
+.program-notices h2{margin-top:0}
+.program-notices{border-left:3px solid var(--accent)}

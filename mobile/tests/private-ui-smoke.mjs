@@ -22,13 +22,19 @@ try{
   const publication={home_id:'A',source_status:'published_not_reconciled',published_at:'2026-12-10T00:00:00Z',monthly_status:{'2026-01':'Pagado','2026-02':'Pendiente'},monthly_details:[
    {home_id:'A',period:'2026-02-01',amount_cents:34000,applied_cents:8000,historical_coverage_cents:0,outstanding_cents:26000,coverage_status:'partial_payment'}
   ],payments:[{amount_cents:8000,concept:'<img src=x onerror=alert(1)>',status:'Aplicado',receipt_availability:'unchecked'}]};
-  const session={state:()=>structuredClone(s),async signIn(email,password){if(password!=='synthetic-only')throw Error('AUTH_REQUIRED');s={...empty(),status:'authenticated',homes:[home,{...home,id:'B',house_number:'B'}]}},async selectHome(id){if(!['A','B'].includes(id))throw Error('HOME_UNAVAILABLE');await new Promise(r=>{release=r;setTimeout(r,30)});if(s.status!=='authenticated')throw Error('SESSION_CHANGED');s.selected=id;s.publication=id==='A'?publication:{...publication,home_id:'B',monthly_total:null,monthly_details:[],monthly_status:{'2026-01':'Pendiente'},payments:[]}},
+  const session={state:()=>structuredClone(s),async signIn(email,password){if(password!=='synthetic-only')throw Error('AUTH_REQUIRED');s={...empty(),status:'authenticated',homes:[home,{...home,id:'B',house_number:'B'}]}},async selectHome(id){if(!['A','B'].includes(id))throw Error('HOME_UNAVAILABLE');await new Promise(r=>{release=r;setTimeout(r,30)});if(s.status!=='authenticated')throw Error('SESSION_CHANGED');s.selected=id;s.publication=id==='A'?publication:{...publication,programs:null,home_id:'B',monthly_total:null,monthly_details:[],monthly_status:{'2026-01':'Pendiente'},payments:[]}},
    async listReceipts(){return [{id:'1',folio:'LAB-'+s.selected,date:'2026-02-01'}]},
    async downloadReceipt(id){
     if(s.selected!=='A'||id!=='1')throw Error('UNAVAILABLE');
     return new TextEncoder().encode('%PDF-1.4 LAB-A');
    },async signOut(){s=empty()}};
   window.confirmMonthly=()=>{
+   publication.programs={home_id:'A',published_at:publication.published_at,today:'2026-12-12',
+    posts:[{kind:'improvement',title:'Iluminación del acceso',description:'Mantenimiento de prueba',published_at:'2026-12-10T00:00:00Z'}],
+    notices:[{kind:'installment',due:'2026-12-15'}],
+    annual:{year:2027,status:'eligible',amount_cents:350000,due:'2027-01-15'},
+    installments:[{number:1,due:'2026-11-15',amount_cents:34000,status:'paid'},{number:2,due:'2026-12-15',amount_cents:34000,status:'pending'}],
+    requests:[{kind:'extension',folio:'SOL-A',status:'reviewing'}]};
    publication.monthly_total={home_id:'A',count:2,covered:1,outstanding_cents:26000};
    publication.monthly_details.unshift({home_id:'A',period:'2026-01-01',amount_cents:34000,applied_cents:0,historical_coverage_cents:34000,outstanding_cents:0,coverage_status:'historical'});
    Object.assign(publication.payments[0],{concept:'Mensualidad',payment_date:'2026-02-02',folio:'1',cover_year:2026,cover_month:2});
@@ -72,6 +78,9 @@ try{
  await click('Actualizar información');
  await page.locator('.account').getByText('$260.00',{exact:true}).waitFor();
  assert.equal(await page.locator('.account progress').getAttribute('value'),'1');
+ await page.getByText(/Pago de convenio · Vence/).waitFor();
+ await page.getByText('Iluminación del acceso').click();
+ await page.getByText('Mantenimiento de prueba').waitFor();
  await click('Ocultar importes');
  assert.ok(!(await page.locator('.account').textContent()).includes('$'));
  await click('Vivienda');
@@ -79,6 +88,7 @@ try{
  await page.locator('summary').last().click();
  assert.ok(!(await page.locator('main').textContent()).includes('$'));
  await click('Pagos');
+ assert.ok(!(await page.locator('main').textContent()).includes('$'));
  assert.equal(await page.getByText(/80\.00/).count(),0);
  await click('Inicio');
  await click('Mostrar importes');
@@ -86,12 +96,18 @@ try{
  await page.locator('.account').getByText('$260.00',{exact:true}).waitFor();
  await page.getByText(/80\.00/).waitFor();
  assert.equal(await page.locator('.resident-ring b').textContent(),'50%');
+ await page.getByText('Anualidad 2027').click();
+ await page.getByText('$3,500.00',{exact:true}).waitFor();
+ await page.getByText('Regularización · 1 de 2 pagos confirmados').click();
+ await page.getByText(/Pago 2 ·/).waitFor();
+ await page.getByText('Mis solicitudes').click();
+ await page.getByText('Prórroga · SOL-A').waitFor();
  const findPayment=page.getByRole('searchbox');
  await findPayment.fill('enero');
  await page.getByText('Sin coincidencias').waitFor();
- assert.equal(await page.locator('.private-payments .card:visible').count(),0);
+ assert.equal(await page.locator('.private-payments section.card:visible').count(),0);
  await findPayment.fill('FEBRERO mensualidad');
- assert.equal(await page.locator('.private-payments .card:visible').count(),1);
+ assert.equal(await page.locator('.private-payments section.card:visible').count(),1);
  await findPayment.fill('');
  await page.getByText(/80\.00/).waitFor();
  await click('Recibos');
@@ -123,6 +139,11 @@ try{
  await assertCleared();
  await click('Cambiar a Ficticia B');
  await page.getByText('Saldo pendiente de conciliación').waitFor();
+ assert.equal(await page.locator('.program-notices').count(),0);
+ assert.equal(await page.getByText('Iluminación del acceso').count(),0);
+ await click('Pagos');
+ assert.doesNotMatch(await page.locator('main').textContent(),/SOL-A|Anualidad 2027|Pago 2 ·/);
+ await click('Inicio');
  assert.equal(await page.getByText('$260.00',{exact:true}).count(),0);
  await click('Vivienda');
  await page.getByText('Enero · Pendiente').waitFor();

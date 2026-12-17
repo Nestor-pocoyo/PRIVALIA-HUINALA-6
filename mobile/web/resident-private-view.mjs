@@ -63,5 +63,8 @@ export function privateResidentView(sessionState,year){
   const y=r.cover_year,m=r.cover_month;
   return {concept:text(r.concept)||'Concepto no informado',date:text(r.payment_date,30)||'Fecha no informada',period:Number.isInteger(y)&&y>=2000&&y<=2099&&Number.isInteger(m)&&m>=1&&m<=12?monthNames[m-1]+' '+y:'Periodo no informado',amount:money.format(r.amount_cents/100),status:text(r.status)||'Sin dato',receipt:r.receipt_availability==='unchecked'?'Documento vinculado · pendiente de validación':'PDF no disponible'};
  });
- return {...base,mode:'publication',home,homes,months,payments,monthlyTotal,reviewRequired,publishedAt:p.published_at};
+ const programs=p.programs;
+ if(programs!=null&&(programs.home_id!==home.id||programs.published_at!==p.published_at||
+  !Array.isArray(programs.requests)||!Array.isArray(programs.installments)||!Array.isArray(programs.notices)))fail();
+ return {...base,mode:'publication',home,homes,months,payments,monthlyTotal,reviewRequired,publishedAt:p.published_at,...(programs?{programs}:{})};
 }

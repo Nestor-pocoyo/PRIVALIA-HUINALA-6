@@ -55,6 +55,11 @@ async function fixture(t,mode){
    assert.deepEqual(params,[receipt]);calls.push('manifest');
    return {rows:mode==='missing'?[]:[manifest]};
   }}};
+ if(mode?.startsWith('program'))config.readPrograms=async({homeId,userId,publishedAt})=>{
+  assert.equal(homeId,home);assert.equal(userId,user);
+  if(mode==='program-revoke')allowed=false;
+  return {home_id:home,published_at:publishedAt,requests:[{home_id:home,user_id:user,kind:'regularization',folio:'LAB-31',status:'reviewing'}]};
+ };
  const handler=createPilotReadService({...config,receiptStorage});
  const server=createServer(handler);
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -96,5 +101,15 @@ test('incomplete storage configuration and reuse of the pilot database fail clos
  const {config,receiptStorage}=await fixture(t);
  for(const options of [null,{}, {...receiptStorage,manifestDb:config.db},{...receiptStorage,bucket:'public'}]){
   assert.throws(()=>createPilotReadService({...config,receiptStorage:options}),/INVALID_CONFIG/);
+ }
+});
+test('pilot scopes request history and rechecks authorization after reading',async t=>{
+ for(const mode of ['program','program-revoke']){
+  const {request}=await fixture(t,mode);
+  const response=await request('/v1/resident/homes/'+home+'/publication');
+  assert.equal(response.status,mode==='program'?200:404);
+  const body=await response.json();
+  if(mode==='program')assert.deepEqual(body.programs.requests,[{kind:'regularization',folio:'LAB-31',status:'reviewing'}]);
+  else assert.equal(body.programs,undefined);
  }
 });

@@ -39,6 +39,57 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
   }
   root.append(nav);
  }
+ function programCards(main,programs){
+  const format=new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'});
+  const money=cents=>masked?'••••':format.format(cents/100);
+  const date=value=>new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(value+'T00:00:00Z'));
+  const labels={paid:'Pagado',pending:'Pendiente',review:'En revisión',eligible:'Elegible',ineligible:'No elegible',reviewing:'En revisión',in_progress:'En proceso',resolved:'Resuelta',rejected:'Rechazada'};
+  const group=title=>{
+   const card=el('details',undefined,'card monthly-breakdown program-card');
+   card.append(el('summary',title));main.append(card);return card;
+  };
+  const line=(card,title,value)=>{
+   const row=el('div',undefined,'kv');row.append(el('span',title),el('strong',value));card.append(row);
+  };
+  if(tab==='home'){
+   if(programs?.notices.length){
+    const notice=el('section',undefined,'card program-notices');
+    notice.append(el('h2','Avisos del '+date(programs.today)));
+    for(const item of programs.notices){
+     const name={monthly:'Mensualidad',annual:'Anualidad',installment:'Pago de convenio'}[item.kind];
+     notice.append(el('p',name+' · Vence el '+date(item.due)));
+    }
+    notice.append(button('Consultar pagos',()=>switchTab('payments'),'secondary'));main.append(notice);
+   }
+   if(programs?.posts?.length){
+    main.append(el('h2','En tu sector'));
+    const published=new Intl.DateTimeFormat('es-MX',{dateStyle:'medium',timeZone:'America/Monterrey'});
+    for(const post of programs.posts){
+     const card=group(post.title);
+     const kind=post.kind==='notice'?'Aviso':'Mejora';
+     card.append(el('small',kind+' · '+published.format(new Date(post.published_at))),el('p',post.description));
+    }
+   }
+   return;
+  }
+  if(tab==='profile'||tab==='payments'){
+   const requests=group('Mis solicitudes');
+   if(!programs?.requests.length)requests.append(el('p','No hay solicitudes de regularización o prórroga publicadas para esta cuenta.','muted'));
+   else for(const row of programs.requests)line(requests,(row.kind==='extension'?'Prórroga':'Regularización')+' · '+row.folio,labels[row.status]);
+  }
+  if(tab!=='payments')return;
+  const rows=programs?.installments??[];
+  const plan=group('Regularización'+(rows.length?' · '+rows.filter(r=>r.status==='paid').length+' de '+rows.length+' pagos confirmados':''));
+  if(!rows.length)plan.append(el('p','Sin calendario publicado. Tesorería debe confirmar el convenio y sus fechas.','muted'));
+  for(const r of rows)line(plan,'Pago '+r.number+' · '+date(r.due),labels[r.status]+' · '+money(r.amount_cents));
+  const a=programs?.annual;
+  if(a){
+   const annual=group('Anualidad '+a.year);
+   line(annual,'Cuota anual',money(a.amount_cents));
+   line(annual,'Estado',labels[a.status]);
+   if(a.due&&['pending','eligible'].includes(a.status))line(annual,'Fecha límite',date(a.due));
+  }
+ }
  function render(message=''){
 
   if(disposed)return;
@@ -98,6 +149,7 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
     main.append(choice);
    }
    if(profile){
+    programCards(main,view.programs);
     const group=el('div',undefined,'appearance-options');
     group.setAttribute('role','group');group.setAttribute('aria-label','Apariencia');
     const theme=d.documentElement.dataset;
@@ -158,6 +210,7 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
   if(total&&(home||tab==='payments'||tab==='status')){
    main.append(el('p','El saldo incluye solo las mensualidades registradas. Puede incluir cuotas aún no vencidas.','note'));
   }
+  if(home||tab==='payments')programCards(main,view.programs);
   if(home||tab==='status'){
    main.append(el('p','Última publicación: '+new Intl.DateTimeFormat('es-MX',{dateStyle:'medium',timeZone:'America/Monterrey'}).format(new Date(view.publishedAt)),'muted'));
    if(!total)main.append(el('p','Información publicada por Tesorería, pendiente de conciliación. No se muestra un saldo calculado.','note'));

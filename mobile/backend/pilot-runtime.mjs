@@ -35,7 +35,7 @@ const AUDIT=`with objects as (select
  from pg_catalog.pg_roles r cross join objects o where r.rolname=current_user`;
 const FIELDS=['readonly','limited','pilot_role','sessions_private','dwellings_private','payments_private','no_escalation','private_schemas','functions_allowed'];
 
-export async function createPilotRuntime({Pool,dbConfig,policy,projectUrl,publishableKey,allowedOrigin,allowedOrigins,fetchImpl=globalThis.fetch,startupTimeoutMs=5000,receiptStorage}={}){
+export async function createPilotRuntime({Pool,dbConfig,policy,projectUrl,publishableKey,allowedOrigin,allowedOrigins,fetchImpl=globalThis.fetch,startupTimeoutMs=5000,readPrograms,receiptStorage}={}){
  if(typeof Pool!=='function'||policy!=='confirmed-no-extra-session-policies'||!Number.isSafeInteger(startupTimeoutMs)||startupTimeoutMs<100||startupTimeoutMs>10000)throw Error('INVALID_CONFIG');
  const config=createTlsPoolConfig(dbConfig);let pool,client,timer,expired=false,discard=false;
  try{
@@ -43,7 +43,7 @@ export async function createPilotRuntime({Pool,dbConfig,policy,projectUrl,publis
   if(typeof pool?.connect!=='function'||typeof pool?.end!=='function')throw Error();
   const db=createReadOnlyPool({pool});
   const checkSession=createSqlSessionChecker({db,policy});
-  const handler=createPilotReadService({projectUrl,publishableKey,db,checkSession,allowedOrigin,allowedOrigins,fetchImpl,receiptStorage});
+  const handler=createPilotReadService({projectUrl,publishableKey,db,checkSession,allowedOrigin,allowedOrigins,fetchImpl,readPrograms,receiptStorage});
   const acquiring=Promise.resolve().then(()=>pool.connect());
   acquiring.then(late=>{if(expired)try{late.release(true)}catch{}},()=>{});
   const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{expired=true;reject(Error())},startupTimeoutMs);timer.unref?.()});
