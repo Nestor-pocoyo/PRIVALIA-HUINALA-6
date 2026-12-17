@@ -48,7 +48,7 @@ test('profile hides prior receipts and payments during a switch and after revoca
  assert.match(texts(),/Pago-B/);
  assert.doesNotMatch(texts(),/Pago-A|Recibo-A/);
  click('Perfil');click('Cambiar a Calle A');await settle();
- assert.match(texts(),/No fue posible consultar/);
+ assert.match(texts(),/Ya no tienes acceso a esa vivienda. Elige otra vivienda autorizada/);
  assert.match(texts(),/Calle B/);
  assert.doesNotMatch(texts(),/Calle A|Pago-|Recibo-/);
 });

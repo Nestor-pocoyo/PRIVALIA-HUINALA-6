@@ -14,13 +14,24 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
  }
  function checkEpoch(expected){if(expected!==epoch)fail('SESSION_CHANGED');requireSession()}
  function requireSelected(){requireSession();if(!selected||publication?.home_id!==selected)fail('HOME_UNAVAILABLE');return selected}
- async function get(path,expected){
+ async function receiptNotFound(response,expected,homeId){
+  // A missing document or disabled receipt endpoint is not a revoked membership.
+  let body;
+  try{body=await response.json()}catch{ /* Only a confirmed home denial removes a grant. */ }
+  checkEpoch(expected);
+  if(body?.error!=='HOME_UNAVAILABLE')fail('RECEIPT_UNAVAILABLE');
+  epoch++;publication=null;selected=null;
+  homes=homes.filter(h=>h.id!==homeId);
+  fail('HOME_UNAVAILABLE');
+ }
+ async function get(path,expected,receiptHome){
   requireSession();
   let response;
   try{response=await request(path,{method:'GET',headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error'})}
   catch{checkEpoch(expected);publication=null;fail('TEMPORARILY_UNAVAILABLE')}
   checkEpoch(expected);
   if(response.status===401){clear();fail('AUTH_REQUIRED')}
+  if(response.status===404&&receiptHome)return receiptNotFound(response,expected,receiptHome);
   if(!response.ok){publication=null;fail(response.status===404?'HOME_UNAVAILABLE':'TEMPORARILY_UNAVAILABLE')}
   let data;try{data=await response.json()}catch{checkEpoch(expected);publication=null;fail('INVALID_RESPONSE')}
   checkEpoch(expected);return data;
@@ -83,7 +94,8 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
   },
   async listReceipts(){
    const id=requireSelected(),current=epoch;
-   const data=await get('/v1/resident/homes/'+id+'/receipts',current);
+   const data=await get('/v1/resident/homes/'+id+'/receipts',current,id);
+   checkEpoch(current);
    if(data?.home_id!==id||!Array.isArray(data.receipts)||data.receipts.length>500)fail('INVALID_RESPONSE');
    const seen=new Set();
    return data.receipts.map(r=>{
@@ -111,6 +123,7 @@ export function createResidentSession({auth,request,now=()=>Date.now()}={}){
    catch{checkEpoch(current);fail('TEMPORARILY_UNAVAILABLE')}
    checkEpoch(current);
    if(response.status===401){clear();fail('AUTH_REQUIRED')}
+   if(response.status===404)return receiptNotFound(response,current,id);
    if(response.status!==200)fail('RECEIPT_UNAVAILABLE');
    const length=response.headers.get('content-length'),type=response.headers.get('content-type');
    if(type?.split(';')[0].trim().toLowerCase()!=='application/pdf'||length===null||!/^\d+$/.test(length)||Number(length)<5||Number(length)>limit||!response.body?.getReader){await response.body?.cancel().catch(()=>{});fail('INVALID_PDF')}

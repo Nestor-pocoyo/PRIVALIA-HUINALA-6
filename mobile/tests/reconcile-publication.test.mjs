@@ -3,6 +3,32 @@ import assert from 'node:assert/strict';
 import {reconcileHomePublication,reviewMonthlyEvidence} from '../backend/reconcile-publication.mjs';
 const base={home:'LAB-A',date:'2026-12-02',movement_year:2026,folio:'001',concept:'Mensualidad',amount_cents:34000,status:'Aplicado',cover_year:2026,cover_month:12};
 const audit=(sourceRows,publishedRows)=>reconcileHomePublication({home:'LAB-A',sourceRows,publishedRows});
+test('all recognized payment states compare consistently and only applied payments count',()=>{
+ for(const status of ['Aplicado','Cancelado','Pendiente','No reconocido']){
+  const upper={...base,status:' '+status.toUpperCase()+' '};
+  for(const other of [upper,{...base,status},{...base,status:status.toLowerCase()}]){
+   const r=audit([upper],[other]);
+   assert.equal(r.record_status,'matched');
+   const expected=status==='Aplicado'?34000:0;
+   assert.equal(r.source_applied_cents,expected);
+   assert.equal(r.published_applied_cents,expected);
+  }
+ }
+});
+test('a cancellation still differs from an applied payment after case normalization',()=>{
+ const r=audit([{...base,status:'APLICADO'}],[{...base,status:'cancelado'}]);
+ assert.equal(r.record_status,'requires_review');
+ assert.deepEqual(r.changed[0].fields,['status']);
+ assert.equal(r.difference_cents,34000);
+});
+test('unknown payment states cannot reconcile even when identical on both sides',()=>{
+ for(const status of ['Pagado','No aplicado','',null]){
+  const row={...base,status};
+  for(const [source,published] of [[row,row],[base,row],[row,base]]){
+   assert.throws(()=>audit([source],[published]),{message:'INVALID_ROW'});
+  }
+ }
+});
 test('matches padded numeric folio without altering concept or amounts',()=>{
  const r=audit([base],[{...base,folio:'1'}]);assert.equal(r.matched,1);assert.equal(r.record_status,'matched');assert.equal(r.difference_cents,0);
 });

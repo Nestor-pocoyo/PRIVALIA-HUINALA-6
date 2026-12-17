@@ -54,11 +54,12 @@ export function buildMonthlySubset({batchId,homeRef,sourceHome,fees,expectedCove
  }
  ordered.sort((a,b)=>a.date.localeCompare(b.date)||a.source_ref.localeCompare(b.source_ref));
  for(const r of ordered){
-  const concept=norm(r.conceptBase||r.concept),status=statusMap.get(norm(r.status));
+  const concepts=[r.conceptBase,r.concept].filter(v=>v!=null&&v!=='');
+  const status=statusMap.get(norm(r.status));
   if(!status)fail('STATUS_REQUIRES_REVIEW');
   // Explicit simple monthly concepts only. Annuality, ranges, advances, regularization,
   // manual/bitácora overrides, cards and other income require separate mapping.
-  if(!['MENSUALIDAD','MENSUALIDAD RETRASADA','MENSUALIDAD ATRASADA'].includes(concept))fail('CONCEPT_REQUIRES_REVIEW');
+  if(!concepts.length||concepts.some(v=>typeof v!=='string'||!['MENSUALIDAD','MENSUALIDAD RETRASADA','MENSUALIDAD ATRASADA'].includes(norm(v))))fail('CONCEPT_REQUIRES_REVIEW');
   if(status==='pending'||status==='unrecognized')fail('STATUS_REQUIRES_REVIEW');
   const legacy=r.legacyPreviousBoard===true||norm(r.responsible).includes('MESA ANTERIOR');
   if(legacy){

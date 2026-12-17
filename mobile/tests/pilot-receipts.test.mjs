@@ -16,7 +16,7 @@ const credentials={projectUrl:'https://localci.supabase.co',publishableKey:'sb_p
 const exp=Math.floor(Date.now()/1000)+600;
 const token='lab.'+Buffer.from(JSON.stringify({sub:user,role:'authenticated',session_id:sessionId,exp})).toString('base64url')+'.synthetic';
 
-async function fixture(t,mode){
+async function fixture(t,mode,dual){
  let active=true,allowed=true,eligible=true;
  const calls=[];
  const fetchImpl=async(url,options)=>{
@@ -27,6 +27,7 @@ async function fixture(t,mode){
    assert.equal(target.pathname,'/storage/v1/object/authenticated/sector6-test/'+manifest.object_key);
    assert.equal(options.headers.Authorization,'Bearer isolated.storage.synthetic');
    assert.equal(options.redirect,'error');
+   if(dual){dual.started.resolve();await dual.resume.promise}
    if(mode==='revoked')allowed=false;
    if(mode==='expired')active=false;
    if(mode==='cancelled')eligible=false;
@@ -45,6 +46,11 @@ async function fixture(t,mode){
  const config={...credentials,fetchImpl,checkSession:async()=>active,
   db:{async query(sql,args){
    assert.equal(args[0],user);
+   if(dual){
+    if(sql.includes('list_homes'))return {rows:[{homes:dual.homes}]};
+    assert.ok(dual.homes.some(h=>h.id===args[1]));
+    return {rows:[{publication:{home_id:args[1],published_at:'2026-12-03T00:00:00Z',payment_count:0,payments:[],monthly_status:{'2026-12':'Pendiente'}}}]};
+   }
    if(sql.includes('list_homes'))return {rows:[{homes:allowed?[{id:home,street:'Synthetic',house_number:'A'}]:[]}]};
    assert.equal(args[1],home);
    return {rows:[{publication:{home_id:home,published_at:'2026-12-03T00:00:00Z',payment_count:0,payments:[],monthly_status:{}}}]};
@@ -60,6 +66,7 @@ async function fixture(t,mode){
   if(mode==='program-revoke')allowed=false;
   return {home_id:home,published_at:publishedAt,requests:[{home_id:home,user_id:user,kind:'regularization',folio:'LAB-31',status:'reviewing'}]};
  };
+ if(dual)Object.assign(config,{maxHomes:2,monthlyLedger:dual.ledger});
  const handler=createPilotReadService({...config,receiptStorage});
  const server=createServer(handler);
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -112,4 +119,47 @@ test('pilot scopes request history and rechecks authorization after reading',asy
   if(mode==='program')assert.deepEqual(body.programs.requests,[{kind:'regularization',folio:'LAB-31',status:'reviewing'}]);
   else assert.equal(body.programs,undefined);
  }
+});
+
+test('revoking A during private PDF retrieval blocks its bytes while B retains monthly access',{timeout:10000},async t=>{
+ const homes=[{id:home,street:'Synthetic',house_number:'A'},{id:other,street:'Synthetic',house_number:'B'}];
+ const started=Promise.withResolvers(),resume=Promise.withResolvers();
+ const amount=id=>id===home?34000:35000;
+ const ledger={
+  async listMonthlyDetails(bearer,id){
+   assert.equal(bearer,token);
+   return [{home_id:id,period:'2026-12-01',amount_cents:amount(id),applied_cents:0,historical_coverage_cents:0,outstanding_cents:amount(id),coverage_status:'unpaid'}];
+  },
+  async getBalance(bearer,id){
+   assert.equal(bearer,token);
+   return {home_id:id,data_status:'recorded',charge_count:1,payment_count:0,charges_cents:amount(id),confirmed_payments_cents:0,applied_cents:0,
+    historical_coverage_cents:0,unapplied_cents:0,outstanding_cents:amount(id),void_payments_cents:0};
+  }
+ };
+ const {request,calls}=await fixture(t,undefined,{homes,started,resume,ledger});
+ const client=createResidentSession({request,auth:{
+  async signInWithPassword(){return {data:{session:{access_token:token,expires_at:exp}}}},
+  async signOut(){}
+ }});
+ await client.signIn('synthetic@example.invalid','synthetic-only');
+ assert.deepEqual(client.state().homes.map(h=>h.id),[home,other]);
+ assert.equal((await client.selectHome(home)).publication.monthly_total.outstanding_cents,34000);
+ assert.equal((await client.listReceipts())[0].id,receipt);
+ // Inspect the HTTP response itself so a client-side household switch cannot mask a server leak.
+ const pending=request('/v1/resident/homes/'+home+'/receipts/'+receipt+'/pdf');
+ try{
+  await Promise.race([started.promise,pending.then(()=>assert.fail('download did not reach storage'))]);
+  homes.shift();
+  assert.deepEqual((await client.refreshHomes()).homes.map(h=>h.id),[other]);
+  assert.equal(client.state().publication,null);
+  assert.equal((await client.selectHome(other)).publication.monthly_total.outstanding_cents,35000);
+ }finally{resume.resolve()}
+ const denied=await pending;
+ assert.equal(denied.status,404);
+ assert.match(denied.headers.get('cache-control'),/no-store/);
+ assert.deepEqual(await denied.json(),{error:'HOME_UNAVAILABLE'});
+ assert.equal(calls.filter(c=>c==='storage').length,1);
+ assert.equal((await request('/v1/resident/homes/'+home+'/publication')).status,404);
+ assert.equal((await client.selectHome(other)).publication.monthly_total.home_id,other);
+ await client.signOut();
 });

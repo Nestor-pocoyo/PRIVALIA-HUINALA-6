@@ -9,9 +9,22 @@ Leer [AGENTS.md](AGENTS.md) y las decisiones vigentes antes de trabajar. La secc
 3. Para Tesorería, aplicar [BUSINESS_RULES.md](BUSINESS_RULES.md). Para pantallas, comparar con [DESIGN.md](DESIGN.md) y la referencia oficial.
 4. Ejecutar las pruebas pertinentes, revisar el cambio y registrar evidencia, límites y próximo caso en el relevo. Si queda tiempo, continuar con el siguiente trabajo autorizado sin esperar una confirmación rutinaria. Mantener un único escritor remoto y respetar los permisos establecidos.
 
+### Coordinación del equipo
+
+La dirección técnica comprueba la rama y las dependencias, distribuye archivos sin solapamiento, revisa los cambios y es la única responsable de integrar. Las especialidades trabajan con datos ficticios y sin publicar cambios por separado. Cuando la ejecución no admita delegación, resolver en serie las tareas correspondientes.
+
+| Especialidad | Responsabilidad | Evidencia esperada |
+| --- | --- | --- |
+| Frontend | Sesiones, navegación y estados visibles | Recorrido reproducible y control de datos obsoletos |
+| Backend | Servicios privados y acceso por vivienda | Integración y límites de acceso |
+| Tesorería | Leer y conciliar INDEX sin modificar fuentes | Cotejo por movimiento y diferencias en centavos |
+| Seguridad | Revisar permisos, revocaciones y aislamiento | Caso de denegación y ausencia de datos privados |
+| Calidad | Probar escenarios integrados y regresiones | Comandos, resultados y alcance de cada entorno |
+| Diseño | Comparar las pantallas con la referencia B | Diferencias verificables y revisión de accesibilidad |
+
 ### Próximo caso verificable
 
-Revisar si ya existe una prueba que combine dos viviendas, lectura mensual, consulta de comprobantes y revocación durante una descarga. Si falta, añadirla con registros ficticios. Comprobar que la otra vivienda conserve su acceso y que una respuesta tardía no restaure datos revocados. Después continuar con la conciliación por movimiento de S6-003.
+Ya se cubrió la revocación durante una descarga con dos viviendas y adaptadores simulados. Revisar la configuración de dos viviendas de tests/phase1-embedded-lab.mjs y reutilizarla en un laboratorio aislado con PostgreSQL y autenticación local. Mantener el piloto predeterminado de una vivienda y comprobar ambos límites de membresía. Si no se dispone de ese entorno, avanzar en la comparación de Inicio con la referencia B y verificar el acceso a solicitudes y regularización desde Inicio.
 
 ## Historial del 12 de diciembre
 

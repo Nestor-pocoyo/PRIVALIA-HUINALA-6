@@ -321,7 +321,17 @@ export function mountPrivateResident(root,{session,year=new Date().getFullYear()
  async function run(action,errorMessage,label='Verificando sesión…',successMessage=''){
   const current=++generation;busy=true;clearForPending(label);
   try{await action();if(!disposed&&current===generation)render(successMessage)}
-  catch{if(!disposed&&current===generation){try{render(errorMessage)}catch{root.replaceChildren(el('p','Información no disponible.','note'))}}}
+  catch(error){
+   if(disposed||current!==generation)return;
+   try{
+    if(error?.message==='HOME_UNAVAILABLE'&&session.state().status==='authenticated'){
+     const remaining=session.state().homes.length;
+     render(remaining?'Ya no tienes acceso a esa vivienda. Elige otra vivienda autorizada.':'Ya no tienes viviendas autorizadas. Actualiza la lista o consulta a Administración.');
+     const notice=root.querySelector('[role=status]');
+     if(notice){notice.tabIndex=-1;notice.focus()}
+    }else render(errorMessage);
+   }catch{root.replaceChildren(el('p','Información no disponible.','note'))}
+  }
   finally{if(current===generation)busy=false}
  }
  function onExpiry(){if(disposed||busy)return;try{if((recovery?.state().status==='recovery_ready')!==recoveryShown){render();return}if(session.state().status==='signed_out'&&root.querySelector('input[autocomplete=current-password],input[autocomplete=new-password]')===null)render('La sesión expiró.')}catch{root.replaceChildren(el('p','Información no disponible.','note'))}}

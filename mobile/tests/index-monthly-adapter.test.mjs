@@ -60,3 +60,14 @@ test('reject duplicate folios or two active receipts per payment',()=>{
   assert.throws(()=>buildMonthlySubset({...fixture(),receiptLinks:[link,{...link,...change,source_ref:'R2'}]}),/AMBIGUOUS_RECEIPT/);
  }
 });
+
+test('a monthly base cannot conceal annual or ambiguous payment concepts',()=>{
+ for(const concept of ['Anualidad','Regularización','Pago adelantado','Mensualidad y anualidad']){
+  const input=fixture();
+  Object.assign(input.rows[1],{conceptBase:'Mensualidad',concept});
+  assert.throws(()=>buildMonthlySubset(input),/CONCEPT_REQUIRES_REVIEW/);
+ }
+ const valid=fixture();
+ Object.assign(valid.rows[1],{conceptBase:'Mensualidad',concept:' mensualidad atrasada '});
+ assert.equal(buildMonthlySubset(valid).report.confirmed_payments_cents,8000);
+});

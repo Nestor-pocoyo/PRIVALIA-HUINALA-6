@@ -26,6 +26,10 @@ try{
    async refreshHomes(){s={...s,selected:null,publication:null,homes:s.homes.filter(h=>h.id==='B')}},
    async listReceipts(){return [{id:'1',folio:'LAB-'+s.selected,date:'2026-02-01'}]},
    async downloadReceipt(id){
+    if(window.revokeOnDownload){
+     s={...s,homes:s.homes.filter(h=>h.id!==s.selected),selected:null,publication:null};
+     throw Error('HOME_UNAVAILABLE');
+    }
     if(s.selected!=='A'||id!=='1')throw Error('UNAVAILABLE');
     return new TextEncoder().encode('%PDF-1.4 LAB-A');
    },async signOut(){s=empty()}};
@@ -164,6 +168,13 @@ try{
  await page.locator('.month').getByText('Enero · Cobertura histórica').waitFor();
  assert.equal(await page.getByText(/LAB-B|Enero · Pendiente/).count(),0);
  await click('Perfil');
+ await click('Recibos');
+ await click('Consultar comprobantes');
+ await page.evaluate(()=>{window.revokeOnDownload=true});
+ await click('Descargar PDF · LAB-A');
+ await page.getByText(/Ya no tienes acceso a esa vivienda/).waitFor();
+ assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('role')),'status');
+ assert.doesNotMatch(await page.locator('main').textContent(),/Ficticia A|SOL-A|LAB-A|260\.00/);
  await click('Actualizar viviendas');
  await page.getByRole('button',{name:'Ficticia B',exact:true}).waitFor();
  assert.doesNotMatch(await page.locator('main').textContent(),/Ficticia A|SOL-A|LAB-A/);

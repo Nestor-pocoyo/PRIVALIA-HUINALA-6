@@ -8,6 +8,12 @@ Las seis verificaciones de GitHub pasaron en esa revisión. Cubren código, aisl
 
 La estimación comunicada se mantiene en 20 %. Las pruebas de laboratorio no acreditan integración alojada ni disponibilidad para residentes. Consultar [bloqueos](BLOCKERS.md) y [criterios de aceptación](ACCEPTANCE.md).
 
+## Segunda revisión del 17 de diciembre de 2026
+
+Base dc602bd. Se probaron la revocación de una vivienda durante una descarga, la conservación de la segunda vivienda y el descarte de respuestas tardías. La conciliación reconoce las variantes de mayúsculas de los estados admitidos y rechaza estados desconocidos. Los conceptos incompatibles con mensualidades pasan a revisión.
+
+En laboratorio, `npm run check` registró 282 pruebas aprobadas, una omitida y cero fallidas. El recorrido privado pasó en Chromium con datos sintéticos y una ruta local al ejecutable. Quedan pendientes la verificación remota del cambio y el escenario combinado con autenticación local y PostgreSQL. Sin cambio de porcentaje por esta ronda.
+
 ## Para cada nuevo corte
 
 Registrar fecha, revisión funcional, fase, cambio observable, comandos ejecutados, resultados, pruebas pendientes y próximo caso. Si no hubo cambio funcional, indicarlo. Actualizar porcentajes solo con evidencia comparable. Evitar duplicar el registro con cada ejecución sin novedades.
